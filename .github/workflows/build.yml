@@ -74,9 +74,13 @@ jobs:
           context: .
           file: deploy/Dockerfile.${{ matrix.component }}
           push: true
+          # homeportal/api and homeportal/web: first pushed while the repo was public, so they are public too. The older
+          # homeportal-api and homeportal-web were made while it was private and stayed private; they are unused.
           tags: |
-            ghcr.io/autumnfallenwang/homeportal-${{ matrix.component }}:latest
-            ghcr.io/autumnfallenwang/homeportal-${{ matrix.component }}:${{ github.sha }}
+            ghcr.io/autumnfallenwang/homeportal/${{ matrix.component }}:latest
+            ghcr.io/autumnfallenwang/homeportal/${{ matrix.component }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
           # Next.js writes the API's public address into the browser bundle at build time.
           build-args: |
             ${{ matrix.component == 'web' && 'NEXT_PUBLIC_API_URL=http://homeportal-api.arch.internal' || '' }}

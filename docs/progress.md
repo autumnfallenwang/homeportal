@@ -22,7 +22,9 @@ A dated log of what was done and decided, newest first. The plan and milestone s
   names work, arch-infra has the Argo CD Application, and `ARCH_INFRA_TOKEN` (the token the other home apps use) is set.
   `homeportal-secrets` exists, with its values in the gitignored `private/cluster-secrets.env`.
 - **Images stay private when the repo goes public.** They were first built while the repo was private and kept that, so
-  the cluster can't pull them until each one is made public on its settings page.
+  the cluster couldn't pull them. Changing that takes GitHub's web page (there's no API for it), so CI now publishes
+  them under new names, `homeportal/api` and `homeportal/web`, which are public from their first push. The old two are
+  unused and can be deleted.
 - **Decided:** portal admin is separate from Parent ([ADR 0008](adr/0008-portal-admin-separate-from-parent.md)),
   one-time password links ([ADR 0009](adr/0009-one-time-password-links.md)), two calls inside the cluster
   ([ADR 0010](adr/0010-two-calls-inside-the-cluster.md)), and homenews moves first

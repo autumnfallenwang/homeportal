@@ -9,7 +9,7 @@ secrets:
 # Memory limits add up to about 1 GB for the whole app (ADR 0001).
 api:
   image:
-    repository: ghcr.io/autumnfallenwang/homeportal-api
+    repository: ghcr.io/autumnfallenwang/homeportal/api
     # CI bumps both tags to the commit SHA in one arch-infra commit, so api and web roll together.
     tag: latest
     pullPolicy: IfNotPresent
@@ -58,7 +58,7 @@ api:
 
 web:
   image:
-    repository: ghcr.io/autumnfallenwang/homeportal-web
+    repository: ghcr.io/autumnfallenwang/homeportal/web
     tag: latest
     pullPolicy: IfNotPresent
   replicaCount: 1
