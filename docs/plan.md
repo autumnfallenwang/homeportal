@@ -82,17 +82,18 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 - [x] Front page
 - [x] Admin screens: people, access, apps, defaults, sign-ins
 
-### M6: Deploy 🔄
+### M6: Deploy ✅
 
 - [x] Dockerfiles, Helm chart, CI, memory limits; production images checked locally
 - [x] Nightly backup script, with a restore tried once (locally)
 - [x] Repo public (D9), so Argo CD can read the chart
-- [ ] Both images public: published under new names (`homeportal/api`, `homeportal/web`), public from the first push
+- [x] Both images public: published under new names (`homeportal/api`, `homeportal/web`), public from the first push
 - [x] **By the user:** the names `homeportal` and `homeportal-api` in the router's DNS
 - [x] CI green, both images on GHCR; namespace and `homeportal-secrets` created in the cluster
 - [x] `arch-infra` entry, and `ARCH_INFRA_TOKEN` so CI bumps the image tags
-- [ ] First sync, a check on the cluster
-- [ ] **By the user:** create the admin right after the first sync
+- [x] First sync, a check on the cluster: health, sign-in, `/internal` not reachable from the home network, logs, a
+  backup run
+- [x] **By the user:** create the admin right after the first sync
 
 ### M7: Family set up ⬜
 

@@ -6,6 +6,10 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-10
 
+- **The portal is live (M6 done)** at http://homeportal.arch.internal. The admin was created right after the first sync,
+  and setup is closed. On the cluster: Argo CD shows it synced and healthy, `/health` answers, `/internal` isn't
+  reachable from the home network, the logs show only the setup and the sign-in, and the first backup wrote a 19 KB
+  dump. It uses about 140 MB of memory in all. The pods restarted once with everything else when the machine rebooted.
 - **The portal is built (M3–M5),** up to the point where homenews can move:
   - **API:** sign-in, password links, people, access, defaults, apps, the sign-in log, the check and the family list.
     Better Auth is 1.7.28, newer than the siblings' 1.4, and none of its own routes are exposed.

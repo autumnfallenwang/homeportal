@@ -6,7 +6,7 @@ signing in again.
 It replaces the separate logins in homecal, homework, homeparentcontrol and homestorm, and gives homenews a login check
 it doesn't have today.
 
-**Status:** the portal is built and tested, not deployed yet. No app has moved. See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** the portal runs at http://homeportal.arch.internal, with its admin set up. No app has moved yet. See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## How it works, in short
 
