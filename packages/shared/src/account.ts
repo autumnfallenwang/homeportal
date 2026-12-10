@@ -28,7 +28,12 @@ export type SignInInput = z.infer<typeof SignInInput>;
 export const SetupInput = z.object({ name: PersonName, email: Email, password: Password });
 export type SetupInput = z.infer<typeof SetupInput>;
 
-export const PasswordLinkToken = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/);
+export const PasswordLinkToken = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_-]{32,64}$/,
+    "This link isn't complete. Open it again, or ask for a new one.",
+  );
 
 export const SetPasswordInput = z.object({ token: PasswordLinkToken, password: Password });
 export type SetPasswordInput = z.infer<typeof SetPasswordInput>;

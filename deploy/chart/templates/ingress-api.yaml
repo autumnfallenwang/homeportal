@@ -1,0 +1,29 @@
+{{- if .Values.api.ingress.enabled -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "homeportal.fullname" (dict "context" . "component" "api") }}
+  labels:
+    {{- include "homeportal.labels" (dict "context" . "component" "api") | nindent 4 }}
+spec:
+  ingressClassName: {{ .Values.api.ingress.className }}
+  rules:
+    - host: {{ .Values.api.ingress.host }}
+      http:
+        paths:
+          # Only the web app's routes. /internal, which the home apps call, stays inside the cluster (ADR 0010).
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "homeportal.fullname" (dict "context" . "component" "api") }}
+                port:
+                  name: http
+          - path: /health
+            pathType: Exact
+            backend:
+              service:
+                name: {{ include "homeportal.fullname" (dict "context" . "component" "api") }}
+                port:
+                  name: http
+{{- end }}

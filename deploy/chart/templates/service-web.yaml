@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "homeportal.fullname" (dict "context" . "component" "web") }}
+  labels:
+    {{- include "homeportal.labels" (dict "context" . "component" "web") | nindent 4 }}
+spec:
+  type: ClusterIP
+  ports:
+    - port: {{ .Values.web.service.port }}
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "homeportal.selectorLabels" (dict "context" . "component" "web") | nindent 4 }}

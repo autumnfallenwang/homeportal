@@ -57,7 +57,7 @@ const appFields = {
     .refine((roles) => new Set(roles).size === roles.length, {
       message: "A role is listed twice.",
     }),
-  /** Off until the app has moved: before that it ignores the access set here and asks for its own sign-in. */
+  /** Off until the app has moved: before that it ignores the access set here. */
   usesPortal: z.boolean(),
 };
 
@@ -99,7 +99,7 @@ export interface HomeApp {
   description: string;
   url: string;
   icon: AppIcon;
-  /** False: the app still asks for its own sign-in. */
+  /** False: the app hasn't moved, so signing in here doesn't sign you in there. */
   usesPortal: boolean;
 }
 

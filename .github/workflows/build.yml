@@ -1,0 +1,140 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# Serialize back-to-back main pushes so an in-flight arch-infra bump isn't
+# cancelled mid-clone-push.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    # The access check is tested against a real Postgres, so nothing ships without those tests.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: homeportal
+          POSTGRES_PASSWORD: homeportal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U homeportal" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://homeportal:homeportal@localhost:5432/homeportal_test
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned to a release, as in homestorm.
+      - uses: pnpm/action-setup@v6.1.0
+        with:
+          version: 10.29.3
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  build-and-deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: true
+      matrix:
+        component: [api, web]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push ${{ matrix.component }} image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: deploy/Dockerfile.${{ matrix.component }}
+          push: true
+          tags: |
+            ghcr.io/autumnfallenwang/homeportal-${{ matrix.component }}:latest
+            ghcr.io/autumnfallenwang/homeportal-${{ matrix.component }}:${{ github.sha }}
+          # Next.js writes the API's public address into the browser bundle at build time.
+          build-args: |
+            ${{ matrix.component == 'web' && 'NEXT_PUBLIC_API_URL=http://homeportal-api.arch.internal' || '' }}
+          # Separate cache scopes — api and web have unrelated dep trees.
+          cache-from: type=gha,scope=${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  bump-arch-infra:
+    needs: build-and-deploy
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Bump api+web image tags in arch-infra
+        env:
+          # Either works: a deploy key with write access on arch-infra only (preferred), or a token that can push to
+          # it, as the other home apps use. With neither, the tags are bumped by hand (see README → Deploy).
+          DEPLOY_KEY: ${{ secrets.ARCH_INFRA_DEPLOY_KEY }}
+          GH_TOKEN: ${{ secrets.ARCH_INFRA_TOKEN }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          if [ -n "${DEPLOY_KEY:-}" ]; then
+            install -d -m 700 ~/.ssh
+            printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/arch_infra
+            chmod 600 ~/.ssh/arch_infra
+            # GitHub's published host key (GET /meta), pinned rather than trusted on first scan.
+            echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" >> ~/.ssh/known_hosts
+            export GIT_SSH_COMMAND="ssh -i $HOME/.ssh/arch_infra -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+            git clone git@github.com:autumnfallenwang/arch-infra.git /tmp/arch-infra
+          elif [ -n "${GH_TOKEN:-}" ]; then
+            # x-access-token URL so `git push` carries the token.
+            git clone "https://x-access-token:${GH_TOKEN}@github.com/autumnfallenwang/arch-infra.git" /tmp/arch-infra
+          else
+            echo "::warning::Neither ARCH_INFRA_DEPLOY_KEY nor ARCH_INFRA_TOKEN is set. Skipping arch-infra bump."
+            exit 0
+          fi
+          cd /tmp/arch-infra
+
+          if [ ! -f apps/homeportal.yaml ]; then
+            echo "::warning::apps/homeportal.yaml not present in arch-infra. Skipping bump."
+            exit 0
+          fi
+
+          # Both tags in one commit, so Argo CD rolls api and web together. yq v4 is preinstalled.
+          yq -i '
+            (.spec.source.helm.parameters[] | select(.name == "api.image.tag") | .value) = strenv(SHA) |
+            (.spec.source.helm.parameters[] | select(.name == "web.image.tag") | .value) = strenv(SHA)
+          ' apps/homeportal.yaml
+
+          git config user.email "actions@github.com"
+          git config user.name  "GitHub Actions"
+
+          if git diff --quiet apps/homeportal.yaml; then
+            echo "No change — arch-infra apps/homeportal.yaml already at $SHA."
+            exit 0
+          fi
+
+          git add apps/homeportal.yaml
+          git commit -m "homeportal: bump api+web images to $SHA"
+          git push

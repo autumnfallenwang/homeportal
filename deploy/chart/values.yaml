@@ -1,0 +1,154 @@
+# Default values for the homeportal chart: three workloads (api, web, db) and a nightly backup, in one release.
+# Override via the Argo CD Application's spec.source.helm.parameters in arch-infra/apps/homeportal.yaml.
+
+# Real secrets live in this Secret, created out-of-band before the first deploy (scripts/create-cluster-secret.sh):
+# DATABASE_URL, POSTGRES_PASSWORD and BETTER_AUTH_SECRET.
+secrets:
+  name: homeportal-secrets
+
+# Memory limits add up to about 1 GB for the whole app (ADR 0001).
+api:
+  image:
+    repository: ghcr.io/autumnfallenwang/homeportal-api
+    # CI bumps both tags to the commit SHA in one arch-infra commit, so api and web roll together.
+    tag: latest
+    pullPolicy: IfNotPresent
+  # One process: it counts password guesses one at a time in memory, and migrates the database at boot.
+  replicaCount: 1
+  service:
+    port: 80
+    targetPort: 52001
+  ingress:
+    enabled: true
+    className: traefik
+    host: homeportal-api.arch.internal
+  env:
+    API_PORT: "52001"
+    # The only web address that may change anything, and where password links point.
+    WEB_URL: http://homeportal.arch.internal
+    # One session for every home app (ADR 0004).
+    COOKIE_DOMAIN: .arch.internal
+    LOG_LEVEL: info
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 384Mi
+  probes:
+    liveness:
+      httpGet:
+        path: /health
+        port: 52001
+      initialDelaySeconds: 10
+      periodSeconds: 30
+    readiness:
+      httpGet:
+        path: /health
+        port: 52001
+      initialDelaySeconds: 3
+      periodSeconds: 10
+    # The API waits up to 90 s for Postgres before it opens its port. Without this, liveness would restart it first.
+    startup:
+      httpGet:
+        path: /health
+        port: 52001
+      periodSeconds: 3
+      failureThreshold: 40
+
+web:
+  image:
+    repository: ghcr.io/autumnfallenwang/homeportal-web
+    tag: latest
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    port: 80
+    targetPort: 52000
+  ingress:
+    enabled: true
+    className: traefik
+    host: homeportal.arch.internal
+  env:
+    PORT: "52000"
+    HOSTNAME: "0.0.0.0"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  probes:
+    liveness:
+      httpGet:
+        path: /icon.svg
+        port: 52000
+      initialDelaySeconds: 10
+      periodSeconds: 30
+    readiness:
+      httpGet:
+        path: /icon.svg
+        port: 52000
+      initialDelaySeconds: 3
+      periodSeconds: 10
+
+db:
+  image:
+    repository: postgres
+    tag: 17-alpine
+    pullPolicy: IfNotPresent
+  service:
+    port: 5432
+    targetPort: 5432
+  persistence:
+    size: 1Gi
+    storageClass: local-path
+    mountPath: /var/lib/postgresql/data
+  env:
+    # initdb honors POSTGRES_DB + POSTGRES_USER only on an empty PGDATA.
+    POSTGRES_DB: homeportal
+    POSTGRES_USER: homeportal
+    # POSTGRES_PASSWORD comes from the homeportal-secrets Secret.
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # Postgres image runs as UID/GID 999. fsGroup 999 lets it write to the PVC.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+
+# Nightly pg_dump into its own volume, keeping the newest `keep`. The volume sits on the same disk as the database, so
+# this protects against mistakes, not against losing the disk: copy a dump elsewhere with `scripts/backup.sh fetch`.
+backup:
+  enabled: true
+  schedule: "40 3 * * *"
+  timeZone: America/New_York
+  keep: 14
+  persistence:
+    size: 1Gi
+    storageClass: local-path
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 128Mi
+
+# api + web run as node UID 1000; the database pod runs as postgres UID 999 (db.podSecurityContext).
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities:
+    drop:
+      - ALL

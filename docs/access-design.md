@@ -2,8 +2,8 @@
 
 How a person signs in, how an app knows who they are, and what the portal stores. The decisions behind this are ADRs
 [0003](adr/0003-portal-owns-people-access-and-roles.md), [0004](adr/0004-one-portal-session.md),
-[0005](adr/0005-access-per-app-closed-by-default.md) and [0007](adr/0007-one-shared-portal-check.md). Parts marked
-*proposed* are still open in [plan.md](plan.md).
+[0005](adr/0005-access-per-app-closed-by-default.md) and [0007](adr/0007-one-shared-portal-check.md) to
+[0010](adr/0010-two-calls-inside-the-cluster.md).
 
 ---
 
@@ -42,27 +42,36 @@ Clicking an app on the portal's front page is the same: the app makes the same c
 3. In homework, a parent links them once to their student profile.
 4. The person signs in to the portal and sees homecal and homework.
 
-## What the portal stores (*proposed*)
+## What the portal stores
 
 | Table | One row per | Key fields |
 |---|---|---|
 | `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; family role, active or paused, portal admin |
-| `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers |
+| `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, whether it has moved, a hash of its secret |
 | `access` | person and app | role, if the app has roles |
 | `access_defaults` | family role and app | the role filled in for a new person |
-| `sign_in_log` | sign-in attempt | person, time, result |
+| `sign_in_log` | password given to the portal | person, email as typed, time, result, browser; kept 180 days |
 
 Argo CD and Grafana are also rows in `apps`, but the portal only shows their links.
 
-## What apps call (*proposed*)
+## What apps call
 
-Both calls go from the app's API to the portal's API, inside the cluster. Apps don't write the check themselves: they
+Both calls go from the app's API to the portal's API, inside the cluster (`/internal`, which the Ingress doesn't route). Apps don't write the check themselves: they
 install the shared package ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 
 | Call | Sends | Gets back |
 |---|---|---|
-| **Check** | the person's cookie or token, and the app's key | person ID, name, email and role; or "not signed in"; or "no access" |
+| **Check** | the person's portal cookie, and the app's key | person ID, name, email and role; or "not signed in"; or "no access" |
 | **Family list** | the app's own secret, since background jobs have no signed-in person | the people with access to that app |
+
+What an app's API answers when the check says no:
+
+| Answer | When | What the app's web does |
+|---|---|---|
+| 401 `signed_out`, with `signInUrl` | no session, or it expired | go to `signInUrl?return=<this page's address>` |
+| 403 `no_access`, with `portalUrl` | signed in, no access to this app | show "no access" with a link to the portal |
+| 403 `wrong_origin` | a change sent from another site's page | nothing: its own pages never get this |
+| 503 `portal_unavailable` | the portal didn't answer | say so and try again, without going to sign-in |
 
 ## Security rules
 
@@ -72,5 +81,8 @@ install the shared package ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 - **The cookie** can't be read by scripts (`HttpOnly`), has its own name, and is sent only over HTTPS once we have it.
 - **Apps accept changes only from their own web address.** The shared cookie is sent with requests from any
   `arch.internal` page, so the cookie alone doesn't prove where a request came from.
-- **Password guessing is limited,** and reset links work once and expire.
-- **A reset command,** run with `kubectl exec`, is the way back in if the admin is locked out.
+- **The portal's own API takes changes only from the portal's web address,** and its pages can't be shown in a frame.
+- **Password guessing is limited:** after 10 wrong passwords for one email within 15 minutes, sign-in for that email
+  waits. Someone could use this to keep another person from signing in for a while; a password link gets past it.
+- **Password links work once and expire** after 72 hours. The token is after the `#`, so it never reaches a server log.
+- **A reset command,** run with `kubectl exec`, prints a password link. It's the way back in if the admin is locked out.

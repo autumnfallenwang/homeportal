@@ -1,0 +1,43 @@
+# Runs the production images on this machine, to check them before they ship. Not used in k3s; the Helm chart owns
+# that deployment.   docker compose -f deploy/compose.yaml up --build   → http://localhost:52100
+
+name: homeportal-check
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: homeportal
+      POSTGRES_USER: homeportal
+      POSTGRES_PASSWORD: homeportal
+    volumes:
+      - db:/var/lib/postgresql/data
+
+  # No healthcheck on the database: the API waits for it, as it does in the cluster.
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    ports:
+      - "127.0.0.1:52101:52001"
+    mem_limit: 384m
+    environment:
+      API_PORT: "52001"
+      DATABASE_URL: postgresql://homeportal:homeportal@db:5432/homeportal
+      WEB_URL: http://localhost:52100
+      # Local check only. No COOKIE_DOMAIN: on localhost the cookie reaches every port anyway.
+      BETTER_AUTH_SECRET: local-compose-only-not-a-real-secret-0123456789
+      BETTER_AUTH_URL: http://localhost:52101
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:52101
+    ports:
+      - "127.0.0.1:52100:52000"
+    mem_limit: 256m
+
+volumes:
+  db:

@@ -1,0 +1,39 @@
+# Argo CD Application CR for homeportal. This file is the source-of-truth COPY
+# that lives in THIS repo for review; the deployed copy is committed to the
+# arch-infra repo at apps/homeportal.yaml (arch-infra is what Argo CD watches).
+# Keep the two in sync — CI bumps the arch-infra copy's image tags on each
+# main build.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: homeportal
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/autumnfallenwang/homeportal.git
+    targetRevision: main
+    path: deploy/chart
+    helm:
+      releaseName: homeportal
+      valueFiles:
+        - values.yaml
+      # The GHA workflow (bump-arch-infra job) rewrites BOTH api.image.tag and
+      # web.image.tag to the same commit SHA on every successful main build, so
+      # ArgoCD rolls api + web together. The images are public on GHCR (they
+      # inherit the public repo's visibility), so the cluster needs no pull secret.
+      parameters:
+        - name: api.image.tag
+          value: "latest"
+        - name: web.image.tag
+          value: "latest"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: homeportal
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true

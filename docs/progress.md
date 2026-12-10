@@ -6,6 +6,22 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-10
 
+- **The portal is built (M3–M5),** up to the point where homenews can move:
+  - **API:** sign-in, password links, people, access, defaults, apps, the sign-in log, the check and the family list.
+    Better Auth is 1.7.28, newer than the siblings' 1.4, and none of its own routes are exposed.
+  - **`@homeportal/client`:** Hono middleware plus a plain client, with no dependencies. Packed as a `.tgz`, it installs
+    and typechecks with homenews's minimum versions (Hono 4.11.9, Zod 4.3.6).
+  - **Web:** sign-in, set password, front page, change password, and the admin screens.
+  - **Tests:** 58, of which 26 run against a real Postgres. CI runs them all before it builds an image.
+- **Password guessing is limited per email,** not per device: 10 wrong passwords in 15 minutes. Behind k3s' load
+  balancer every device has the same address (`10.42.0.1`), so a limit per address would lock out the whole family.
+- **Production images checked on this machine** with a stand-in app: first-run admin, a kid added from the defaults, the
+  password link, opening the app without signing in again, coming back to the same page after sign-in, pausing, the
+  portal being down (the app answers 503), the reset command, and a backup restored. About 135 MB in use in total.
+- **Decided:** portal admin is separate from Parent ([ADR 0008](adr/0008-portal-admin-separate-from-parent.md)),
+  one-time password links ([ADR 0009](adr/0009-one-time-password-links.md)), two calls inside the cluster
+  ([ADR 0010](adr/0010-two-calls-inside-the-cluster.md)), and homenews moves first
+  ([ADR 0011](adr/0011-homenews-moves-first.md)). D5 and D8 wait for their apps, HTTPS (D3) for M7.
 - **Repo created:** `autumnfallenwang/homeportal`, with README, plan, this log, ADRs 0001–0006 and two design docs. It
   follows homestorm's light setup: plain Markdown docs, no devkit scaffold, hooks or project skills.
 - **Approach decided:** build our own small portal ([ADR 0002](adr/0002-build-our-own-portal.md)) on the house stack

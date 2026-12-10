@@ -1,0 +1,6 @@
+apiVersion: v2
+name: homeportal
+description: homeportal, one entrance for the home apps — api + web + Postgres
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

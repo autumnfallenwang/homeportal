@@ -27,19 +27,19 @@ homejobboard isn't included: it isn't running.
 
 ---
 
-## Open decisions
+## Decisions
 
-| # | Decision | Recommendation | Status |
+| # | Decision | Outcome or recommendation | Status |
 |---|---|---|---|
-| D1 | Who can manage people and access | A separate portal admin setting, not part of Parent. Start with one admin. | open |
-| D2 | How people get their first portal password | Everyone sets a new one from a one-time link the admin gives them. Nothing is copied from the apps. | open |
-| D3 | HTTPS on `arch.internal` | Needed before the family relies on the portal. Traefik can serve it; how to get certificates that every device trusts is the open part. | open |
-| D4 | How apps call the portal | The two calls in [access-design.md](access-design.md), with a secret per app for the family list and answers remembered for a minute. | open |
-| D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use. | open |
-| D6 | Order of the apps | homestorm, homenews, homework, homeparentcontrol, homecal: simplest first, and homecal last because of its iOS app. | open |
-| D7 | Will others use homenews or homestorm? | If others read homenews, make stars, notes and read marks personal when it moves. | open: the user's call |
-| D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open |
-| D9 | How apps install the shared check package | Simplest if homeportal is public, like the sibling repos. While it's private, every app's build needs a token to download the package. Settle it in M4. | open |
+| D1 | Who can manage people and access | A separate portal admin setting, starting with one admin | decided: [ADR 0008](adr/0008-portal-admin-separate-from-parent.md) |
+| D2 | How people get their first portal password | A one-time link the admin gives them. Nothing is copied from the apps. | decided: [ADR 0009](adr/0009-one-time-password-links.md) |
+| D3 | HTTPS on `arch.internal` | Needed before the family relies on the portal. Traefik can serve it; how to get certificates that every device trusts is the open part. Settle it before M7. | open |
+| D4 | How apps call the portal | Two calls inside the cluster, with a secret per app for the family list | decided: [ADR 0010](adr/0010-two-calls-inside-the-cluster.md) |
+| D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use. The apps hold no passwords, so the portal has to check it: a third call, to design in M11. | open until M11 |
+| D6 | Order of the apps | homenews, homestorm, homework, homeparentcontrol, homecal | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
+| D7 | Will others use homenews or homestorm? | If others read homenews, make stars, notes and read marks personal when it moves. Settle it in M8. | open: the user's call |
+| D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
+| D9 | How apps install the shared check package | A versioned `.tgz`. If homeportal is public, apps install it from a GitHub release (`client-v*`), with no token. While it's private, the file is committed in each app. Settle it with the repo's visibility. | open: the user's call |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).
@@ -58,45 +58,50 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 
 ### M1: Repo and docs ✅
 
-- [x] Repo with README, plan, progress, ADRs 0001–0006 and two design docs
+- [x] Repo with README, plan, progress, ADRs 0001–0007 and two design docs
 
-### M2: Open decisions settled 🔄
+### M2: Decisions the portal needs ✅
 
-- [ ] D1–D6 decided and recorded (D7 and D8 can wait for their app, D9 for M4)
+- [x] D1, D2, D4 and D6 decided and recorded. The others wait for the milestone that needs them.
 
-### M3: Scaffold and data model ⬜
+### M3: Scaffold and data model ✅
 
-- [ ] pnpm + Turborepo monorepo: `apps/api`, `apps/web`, `packages/shared`
-- [ ] Schema and first migration: people, apps, access, defaults, sign-in log
-- [ ] Better Auth with its own cookie name; first-run admin; reset command
+- [x] pnpm + Turborepo monorepo: `apps/api`, `apps/web`, `packages/shared`
+- [x] Schema and migrations: people, apps, access, defaults, sign-in log; the running apps registered
+- [x] Better Auth with its own cookie name; first-run admin; reset command
 
-### M4: Access check ⬜
+### M4: Access check ✅
 
-- [ ] The check and the family list
-- [ ] `@homeportal/client`, the shared package every app installs ([ADR 0007](adr/0007-one-shared-portal-check.md))
-- [ ] Tests: no entry, paused person, expired session, unknown app, wrong app secret
+- [x] The check and the family list
+- [x] `@homeportal/client`, the shared package every app installs ([ADR 0007](adr/0007-one-shared-portal-check.md))
+- [x] Tests: no entry, paused person, expired session, unknown app, wrong app secret
 
-### M5: Web app ⬜
+### M5: Web app ✅
 
-- [ ] Sign-in, reset link and "back to the app" flow
-- [ ] Front page
-- [ ] Admin screens: people, access, apps
+- [x] Sign-in, password link and "back to the app" flow
+- [x] Front page
+- [x] Admin screens: people, access, apps, defaults, sign-ins
 
-### M6: Deploy ⬜
+### M6: Deploy 🔄
 
-- [ ] Dockerfiles, Helm chart, CI, `arch-infra` entry, memory limits
-- [ ] HTTPS (D3); nightly backup, with a restore tried once
+- [x] Dockerfiles, Helm chart, CI, memory limits; production images checked locally
+- [x] Nightly backup script, with a restore tried once (locally)
+- [ ] Repo visibility (D9), so Argo CD and the cluster can read the chart and the images
+- [ ] **By the user:** the names `homeportal` and `homeportal-api` in the router's DNS
+- [ ] Cluster secret, `arch-infra` entry, first sync, a check on the cluster
+- [ ] **By the user:** create the admin right after the first sync
 
 ### M7: Family set up ⬜
 
-- [ ] People, access and first passwords; Argo CD and Grafana links
+- [ ] HTTPS (D3)
+- [ ] People, access and first passwords
 
 ### M8–M12: Move the apps ⬜
 
 One milestone each, following [app-migration.md](app-migration.md):
 
-- [ ] M8: homestorm
-- [ ] M9: homenews
+- [ ] M8: homenews. It can move before M7: only its reader needs an account.
+- [ ] M9: homestorm
 - [ ] M10: homework
 - [ ] M11: homeparentcontrol
 - [ ] M12: homecal and its iOS app

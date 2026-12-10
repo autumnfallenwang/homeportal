@@ -6,7 +6,7 @@ signing in again.
 It replaces the separate logins in homecal, homework, homeparentcontrol and homestorm, and gives homenews a login check
 it doesn't have today.
 
-**Status:** approach agreed, no code yet. See [the plan](docs/plan.md) and [progress](docs/progress.md).
+**Status:** the portal is built and tested, not deployed yet. No app has moved. See [the plan](docs/plan.md) and [progress](docs/progress.md).
 
 ## How it works, in short
 
@@ -17,6 +17,57 @@ it doesn't have today.
 - **Apps enforce the role and keep their own data.** The portal says "this is a child"; homework decides what a child
   can see, and keeps the link to the student profile.
 - **No access is the default.** A new app stays closed until someone is given access.
+
+## Use it in an app
+
+```ts
+import { type PortalEnv, portalAuth, requireRole } from "@homeportal/client";
+
+const app = new Hono<PortalEnv>();
+app.use("*", cors({ origin: WEB_ORIGIN, credentials: true }));
+app.use("*", portalAuth({ app: "homework", isPublic: (path) => path === "/health" }));
+app.use("/child/*", requireRole("child"));
+app.get("/hello", (c) => c.json({ hello: c.get("person").name }));
+```
+
+What it answers when someone can't come in is in [access-design.md](docs/access-design.md#what-apps-call).
+
+## Develop
+
+Needs Node 22+, pnpm and Docker.
+
+```sh
+pnpm install
+cp apps/api/.env.example apps/api/.env
+pnpm dev          # Postgres on :5434, API on :3001, web on http://localhost:3000
+```
+
+- `pnpm test`: everything, with integration tests against `homeportal_test` (created automatically; never the dev
+  database). `pnpm test:fast` skips those.
+- `pnpm lint`, `pnpm typecheck`.
+- `docker compose -f deploy/compose.yaml up --build`: the production images, on http://localhost:52100.
+- `pnpm --filter @homeportal/client pack`: the package the apps install. A `client-v*` tag makes a GitHub release of it.
+
+## Deploy
+
+On the home k3s cluster like the sibling apps: GHCR images, the Helm chart in `deploy/chart`, and an Argo CD Application
+in `arch-infra` (`apps/homeportal.yaml`; review copy in `deploy/arch-infra/`).
+
+- **Web:** http://homeportal.arch.internal. **API:** http://homeportal-api.arch.internal. Each name is added to the
+  router's DNS by hand.
+- **CI** runs all tests, builds both images, then bumps their tags in arch-infra with the `ARCH_INFRA_TOKEN` repo secret.
+  Without it, that job skips with a warning and tags are bumped by hand.
+- **Secrets** (`homeportal-secrets`): fill in a copy of `deploy/cluster-secrets.env.example` at
+  `private/cluster-secrets.env`, then
+  `HOMEPORTAL_SECRET_ENV=private/cluster-secrets.env bash scripts/create-cluster-secret.sh`.
+- **First run:** open the web app and create the admin at once. Until then, anyone on the home network could.
+- **Locked out:**
+  `kubectl -n homeportal exec deploy/homeportal-api -- node --import tsx src/scripts/reset-password.ts <email>` prints a
+  password link.
+- **Backups:** every night at 03:40 (New York), the newest 14 kept, on the same disk as the database.
+  `scripts/backup.sh list | now | fetch <name> | restore <file>`.
+- **Logs:** `{namespace="homeportal"} | json`. Sign-ins: `| event="sign_in"`. Changes by an admin:
+  `| event=~"person.*|access.*|app.*|defaults.*|password_link.*"`.
 
 ## Docs
 
@@ -42,3 +93,7 @@ household stay in a local, gitignored `private/` folder.
 | [0005](docs/adr/0005-access-per-app-closed-by-default.md) | Access is set per app, closed by default, and checked in each app's API |
 | [0006](docs/adr/0006-move-one-app-at-a-time.md) | Move one app at a time, with a one-time user migration |
 | [0007](docs/adr/0007-one-shared-portal-check.md) | The portal check is one shared package that every app installs |
+| [0008](docs/adr/0008-portal-admin-separate-from-parent.md) | Portal admin is its own setting, separate from Parent |
+| [0009](docs/adr/0009-one-time-password-links.md) | Passwords are set from one-time links |
+| [0010](docs/adr/0010-two-calls-inside-the-cluster.md) | Apps make two calls to the portal, inside the cluster |
+| [0011](docs/adr/0011-homenews-moves-first.md) | homenews moves first, then from easy to hard |

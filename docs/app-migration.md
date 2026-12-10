@@ -8,13 +8,13 @@ What changes in each app when it starts using the portal. Based on reading each 
 
 | App | Choices in the portal | What the app's member table keeps |
 |---|---|---|
-| **homestorm** | access, no access | no table needed |
 | **homenews** | access, no access | no table needed |
+| **homestorm** | access, no access | no table needed |
 | **homework** | parent, child, no access | link to the student profile |
 | **homeparentcontrol** | parent, no access | household, and who changed which rule |
 | **homecal** | admin, member, no access | color, reminders, digest, holidays |
 
-The order above is the proposed order, simplest first ([plan.md](plan.md), D6).
+The order above is the order they move in ([ADR 0011](adr/0011-homenews-moves-first.md)).
 
 ## Steps for each app
 
@@ -24,21 +24,29 @@ The order above is the proposed order, simplest first ([plan.md](plan.md), D6).
 4. Install `@homeportal/client` in its API and replace the session check with it. The app's own role rules stay
    ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 5. Remove its sign-in, register, invite and password pages, and its password and session data for people.
-6. Test: a person with access, a person without, nobody signed in, each role, and device keys.
+6. Send its web's 401 to the portal's sign-in, and show a "no access" page on 403
+   ([access-design.md](access-design.md#what-apps-call)). Allow only its own web address in CORS, with credentials.
+7. In the portal, Admin → Apps, turn on "Uses the portal's sign-in" for it.
+8. Test: a person with access, a person without, nobody signed in, each role, and device keys.
 
 ## Notes per app
-
-### homestorm
-
-- One admin login. Only Better Auth's own tables point to `users`, so the whole user table can go.
-- Meetings don't belong to anyone: everyone with access sees and controls all of them.
-- Name, email and password leave Settings → Profile. Appearance stays.
 
 ### homenews
 
 - No login today, so this adds a check instead of replacing one. Both the web app and the API need it.
 - Stars, notes, read marks, highlights and settings are shared by everyone. Their tables already have an unused
   `user_id`, so they could become personal.
+- Its pages are rendered on the web server, which calls the API inside the cluster. That server has to pass the portal
+  cookie on, or every page gets a 401.
+- Its API accepts calls from any website (CORS reflects the origin). With a cookie that must become its own web address
+  only.
+- Its scheduler runs inside the API process, not through a route, so the check doesn't touch it.
+
+### homestorm
+
+- One admin login. Only Better Auth's own tables point to `users`, so the whole user table can go.
+- Meetings don't belong to anyone: everyone with access sees and controls all of them.
+- Name, email and password leave Settings → Profile. Appearance stays.
 
 ### homework
 

@@ -88,13 +88,13 @@ case "$cmd" in
     file=${2:-}
     [[ -f $file ]] || die "usage: backup.sh restore <file> (fetch one first)"
     echo "This replaces EVERYTHING in the live homeportal database with $file."
-    echo "Meetings changed since that backup are lost. Take a backup first (backup.sh now) if unsure."
+    echo "People and access changed since that backup go back to how they were. Take a backup first (backup.sh now) if unsure."
     read -r -p "Type 'restore' to go on: " answer
     [[ $answer == restore ]] || die "not restored"
     # One transaction: it all applies, or nothing changes.
     kubectl -n "$NS" exec -i "$DB_POD" -- pg_restore --clean --if-exists --no-owner --single-transaction \
       -U "$DB_USER" -d "$DB_NAME" <"$file"
-    # The API holds rounds and live streams in memory (ADR 0010), so it starts over from the restored data.
+    # Migrations newer than the backup are applied again at boot.
     kubectl -n "$NS" rollout restart deploy/homeportal-api >/dev/null
     kubectl -n "$NS" rollout status deploy/homeportal-api --timeout=180s
     echo "Restored $file."

@@ -1,0 +1,22 @@
+FROM node:22-alpine
+
+RUN corepack enable && corepack prepare pnpm@10.29.3 --activate
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY packages/shared/ packages/shared/
+# Only for the lockfile: the API's tests use the client, the API itself doesn't.
+COPY packages/client/package.json packages/client/
+COPY apps/api/ apps/api/
+
+# No dev dependencies, then hand everything to the `node` user (UID 1000) the container runs as.
+RUN pnpm install --frozen-lockfile --prod --filter @homeportal/api... && chown -R node:node /app
+
+USER node
+
+EXPOSE 52001
+
+# `node` is PID 1, not pnpm, so SIGTERM reaches the graceful shutdown in index.ts and every log line is JSON.
+WORKDIR /app/apps/api
+CMD ["node", "--import", "tsx", "src/index.ts"]

@@ -14,11 +14,9 @@
 # Keys required (match the secretKeyRef references in deploy/chart/templates/):
 #   DATABASE_URL       postgres://homeportal:<password>@homeportal-db:5432/homeportal
 #   POSTGRES_PASSWORD  same password as in DATABASE_URL (initdb consumes it)
-#   BETTER_AUTH_SECRET signs login sessions (ADR 0011): `openssl rand -base64 32`;
-#                      changing it signs everyone out
+#   BETTER_AUTH_SECRET signs the portal's sessions: `openssl rand -base64 32`;
+#                      changing it signs everyone out of every app
 #
-# Sealed Secrets (encrypt at rest in arch-infra) is a planned follow-up — a
-# no-downtime env-source swap once the operator is wired cluster-wide.
 
 set -euo pipefail
 
