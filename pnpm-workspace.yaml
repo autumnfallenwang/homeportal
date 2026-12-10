@@ -1,0 +1,14 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# Only install releases at least two weeks old (in minutes), so a hijacked release has time to be found.
+minimumReleaseAge: 20160
+
+onlyBuiltDependencies:
+  - "@biomejs/biome"
+  - esbuild
+
+# next pins an older postcss with known advisories.
+overrides:
+  postcss: "^8.5.23"

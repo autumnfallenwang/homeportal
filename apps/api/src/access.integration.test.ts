@@ -1,0 +1,239 @@
+// People, access and the check the apps make, against Postgres, with the real @homeportal/client.
+import { createPortalClient, type PortalEnv, portalAuth } from "@homeportal/client";
+import type { AdminApp, Person } from "@homeportal/shared";
+import { eq, sql } from "drizzle-orm";
+import { Hono } from "hono";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { createApp } from "./app.js";
+import { closeDb, db } from "./db/index.js";
+import { access, sessions } from "./db/schema.js";
+import { addPerson, type browser, hasTestDb, resetDb, withAdmin } from "./test/db.js";
+
+type Browser = ReturnType<typeof browser>;
+
+const SAM = { name: "Sam", email: "sam@example.com", familyRole: "kid" as const };
+
+describe.skipIf(!hasTestDb)("access (integration)", () => {
+  const app = createApp();
+  let admin: Browser;
+  beforeEach(async () => {
+    await resetDb();
+    admin = await withAdmin(app);
+  });
+  afterAll(closeDb);
+
+  const toPortal = ((url: string, init: RequestInit) =>
+    app.request(url.replace("http://portal", ""), init)) as unknown as typeof fetch;
+
+  /** A home app using the shared package, remembering nothing so each test sees the current answer. */
+  const homeApp = (key: string) =>
+    new Hono<PortalEnv>()
+      .use(portalAuth({ app: key, apiUrl: "http://portal", fetch: toPortal, rememberMs: 0 }))
+      .get("/", (c) => c.json(c.get("person")));
+  const open = (key: string, who: Browser) =>
+    homeApp(key).request("/", { headers: { cookie: who.cookie() } });
+
+  it("opens the apps the family role gives, and no others", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const homework = await open("homework", sam.browser);
+    expect(homework.status).toBe(200);
+    expect(await homework.json()).toEqual({
+      id: sam.id,
+      name: "Sam",
+      email: "sam@example.com",
+      role: "child",
+    });
+    expect((await open("homenews", sam.browser)).status).toBe(403);
+    const home = (await (await sam.browser.get("/api/home")).json()) as {
+      apps: AdminApp[];
+      links: AdminApp[];
+    };
+    expect(home.apps.map((a) => a.key)).toEqual(["homework"]);
+    expect(home.links).toEqual([]);
+  });
+
+  it("being a portal admin opens no app by itself, only the admin links", async () => {
+    expect((await open("homenews", admin)).status).toBe(403);
+    const home = (await (await admin.get("/api/home")).json()) as { links: AdminApp[] };
+    expect(home.links.map((a) => a.key)).toEqual(["grafana"]);
+  });
+
+  it("follows every change at the next question", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const set = (list: unknown) =>
+      admin.put(`/api/admin/people/${sam.id}/access`, { access: list });
+    await set([{ app: "homenews", role: null }]);
+    expect((await open("homework", sam.browser)).status).toBe(403);
+    expect((await open("homenews", sam.browser)).status).toBe(200);
+    await set([]);
+    expect((await open("homenews", sam.browser)).status).toBe(403);
+    await set([{ app: "homework", role: "parent" }]);
+    await admin.patch(`/api/admin/people/${sam.id}`, { name: "Samuel" });
+    expect(await (await open("homework", sam.browser)).json()).toMatchObject({
+      role: "parent",
+      name: "Samuel",
+    });
+  });
+
+  it("refuses a paused person, an expired session, a made-up cookie and an unknown app", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const cookie = { headers: { cookie: sam.browser.cookie() } };
+    expect((await homeApp("homejobboard").request("/", cookie)).status).toBe(503);
+    expect((await homeApp("grafana").request("/", cookie)).status).toBe(503);
+
+    const forged = sam.browser.cookie().replace(/.{6}$/, "AAAAAA");
+    for (const bad of [forged, "homeportal.session_token=x", "homeportal.session_token=%E0%A4%A"])
+      expect(
+        (await homeApp("homework").request("/", { headers: { cookie: bad } })).status,
+        bad,
+      ).toBe(401);
+
+    const [session] = await db.select().from(sessions).where(eq(sessions.userId, sam.id));
+    await admin.patch(`/api/admin/people/${sam.id}`, { status: "paused" });
+    // Even if a session had survived the pause.
+    await db.insert(sessions).values(session!);
+    expect((await homeApp("homework").request("/", cookie)).status).toBe(401);
+
+    await admin.patch(`/api/admin/people/${sam.id}`, { status: "active" });
+    expect((await homeApp("homework").request("/", cookie)).status).toBe(200);
+    await db.update(sessions).set({ expiresAt: sql`now() - interval '1 second'` });
+    expect((await homeApp("homework").request("/", cookie)).status).toBe(401);
+  });
+
+  it("a role the app doesn't offer is no access", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    for (const role of ["owner", "", null]) {
+      await db.update(access).set({ role }).where(eq(access.userId, sam.id));
+      expect((await open("homework", sam.browser)).status, String(role)).toBe(403);
+    }
+  });
+
+  it("gives the family list only for the app's own secret", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const family = (secret: string) =>
+      createPortalClient({
+        app: "homework",
+        apiUrl: "http://portal",
+        fetch: toPortal,
+        secret,
+      }).family();
+    const make = async () =>
+      ((await (await admin.post("/api/admin/apps/homework/secret")).json()) as { secret: string })
+        .secret;
+    const first = await make();
+    await admin.patch(`/api/admin/people/${sam.id}`, { status: "paused" });
+    expect((await family(first)).map((p) => [p.name, p.role, p.active])).toEqual([
+      ["Alex", "parent", true],
+      ["Sam", "child", false],
+    ]);
+    const second = await make();
+    await expect(family(first)).rejects.toThrow("401");
+    await expect(family(`${second.slice(0, -1)}_`)).rejects.toThrow("401");
+    await expect(family("null")).rejects.toThrow("401");
+    expect(await family(second)).toHaveLength(2);
+    const apps = (await (await admin.get("/api/admin/apps")).json()) as AdminApp[];
+    expect(apps.find((a) => a.key === "homework")?.hasSecret).toBe(true);
+    expect(JSON.stringify(apps)).not.toMatch(/hps_|secretHash/);
+  });
+
+  it("keeps the admin screens to portal admins", async () => {
+    const jo = await addPerson(app, admin, {
+      name: "Jo",
+      email: "jo@example.com",
+      familyRole: "parent",
+    });
+    for (const path of ["people", "apps", "defaults", "sign-ins"]) {
+      expect((await jo.browser.get(`/api/admin/${path}`)).status, path).toBe(403);
+      expect((await app.request(`/api/admin/${path}`)).status, path).toBe(401);
+      expect((await admin.get(`/api/admin/${path}`)).status, path).toBe(200);
+    }
+    const promote = (who: Browser) => who.patch(`/api/admin/people/${jo.id}`, { isAdmin: true });
+    expect((await promote(jo.browser)).status).toBe(403);
+    expect((await promote(admin)).status).toBe(200);
+    expect((await jo.browser.get("/api/admin/people")).status).toBe(200);
+  });
+
+  it("always keeps one active admin", async () => {
+    const people = (await (await admin.get("/api/admin/people")).json()) as Person[];
+    const alex = people[0]!.id;
+    expect((await admin.patch(`/api/admin/people/${alex}`, { isAdmin: false })).status).toBe(409);
+    expect((await admin.patch(`/api/admin/people/${alex}`, { status: "paused" })).status).toBe(409);
+    const jo = await addPerson(app, admin, {
+      name: "Jo",
+      email: "jo@example.com",
+      familyRole: "parent",
+    });
+    await admin.patch(`/api/admin/people/${jo.id}`, { isAdmin: true });
+    // Both at once: one of them has to fail.
+    const both = await Promise.all([
+      admin.patch(`/api/admin/people/${alex}`, { isAdmin: false }),
+      admin.patch(`/api/admin/people/${jo.id}`, { isAdmin: false }),
+    ]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+  });
+
+  it("refuses access that doesn't fit the app, and an email in use", async () => {
+    const add = (list: unknown) => admin.post("/api/admin/people", { ...SAM, access: list });
+    for (const bad of [
+      [{ app: "homework", role: null }],
+      [{ app: "homework", role: "owner" }],
+      [{ app: "homenews", role: "parent" }],
+      [{ app: "grafana", role: null }],
+      [{ app: "nothing", role: null }],
+    ])
+      expect((await add(bad)).status, JSON.stringify(bad)).toBe(400);
+    expect((await add([])).status).toBe(201);
+    expect((await add([])).status).toBe(409);
+    expect((await admin.patch("/api/admin/people/not-an-id", { name: "X" })).status).toBe(404);
+  });
+
+  it("defaults fill in for new people and leave the others alone", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const res = await admin.put("/api/admin/defaults", {
+      familyRole: "kid",
+      access: [{ app: "homenews", role: null }],
+    });
+    expect(res.status).toBe(200);
+    const kim = await addPerson(app, admin, { ...SAM, name: "Kim", email: "kim@example.com" });
+    const people = (await (await admin.get("/api/admin/people")).json()) as Person[];
+    const of = (id: string) => people.find((p) => p.id === id)?.access;
+    expect(of(sam.id)).toEqual([{ app: "homework", role: "child" }]);
+    expect(of(kim.id)).toEqual([{ app: "homenews", role: null }]);
+  });
+
+  it("registers, changes and removes apps without leaving odd roles behind", async () => {
+    const add = () =>
+      admin.post("/api/admin/apps", { key: "homebooks", name: "Books", url: "http://books.x" });
+    expect((await add()).status).toBe(201);
+    expect((await add()).status).toBe(409);
+    // Closed until someone is given access.
+    expect((await open("homebooks", admin)).status).toBe(403);
+
+    await addPerson(app, admin, SAM);
+    const patch = (body: unknown) => admin.patch("/api/admin/apps/homework", body);
+    expect((await patch({ roles: ["parent"] })).status).toBe(409);
+    expect((await patch({ roles: [] })).status).toBe(409);
+    expect((await patch({ kind: "link" })).status).toBe(409);
+    expect((await patch({ roles: ["parent", "child", "guest"], usesPortal: true })).status).toBe(
+      200,
+    );
+    expect((await patch({ url: "javascript:alert(1)" })).status).toBe(400);
+
+    expect((await admin.delete("/api/admin/apps/homework")).status).toBe(204);
+    expect((await admin.delete("/api/admin/apps/homework")).status).toBe(404);
+    expect(await db.select().from(access)).toHaveLength(0);
+  });
+
+  it("logs every sign-in attempt for the admin", async () => {
+    const jar = await addPerson(app, admin, SAM);
+    expect(jar.id).toBeTruthy();
+    const list = (await (await admin.get("/api/admin/sign-ins")).json()) as Array<{
+      personName: string;
+      result: string;
+    }>;
+    expect(list.map((e) => [e.personName, e.result])).toEqual([
+      ["Sam", "ok"],
+      ["Alex", "ok"],
+    ]);
+  });
+});
