@@ -18,6 +18,9 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 - **Production images checked on this machine** with a stand-in app: first-run admin, a kid added from the defaults, the
   password link, opening the app without signing in again, coming back to the same page after sign-in, pausing, the
   portal being down (the app answers 503), the reset command, and a backup restored. About 135 MB in use in total.
+- **Ready to deploy, not deployed (M6):** CI is green and the images are on GHCR, but the repo and images are private, so
+  Argo CD and the cluster can't read them. The namespace and `homeportal-secrets` exist (values in the gitignored
+  `private/cluster-secrets.env`), and the cluster accepts the chart in a dry run. Open: D9 and the two DNS names.
 - **Decided:** portal admin is separate from Parent ([ADR 0008](adr/0008-portal-admin-separate-from-parent.md)),
   one-time password links ([ADR 0009](adr/0009-one-time-password-links.md)), two calls inside the cluster
   ([ADR 0010](adr/0010-two-calls-inside-the-cluster.md)), and homenews moves first

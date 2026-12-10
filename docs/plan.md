@@ -88,7 +88,8 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 - [x] Nightly backup script, with a restore tried once (locally)
 - [ ] Repo visibility (D9), so Argo CD and the cluster can read the chart and the images
 - [ ] **By the user:** the names `homeportal` and `homeportal-api` in the router's DNS
-- [ ] Cluster secret, `arch-infra` entry, first sync, a check on the cluster
+- [x] CI green, both images on GHCR; namespace and `homeportal-secrets` created in the cluster
+- [ ] `arch-infra` entry, first sync, a check on the cluster
 - [ ] **By the user:** create the admin right after the first sync
 
 ### M7: Family set up ⬜
