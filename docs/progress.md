@@ -18,6 +18,8 @@ A dated log of what was done and decided, newest first. The plan and milestone s
   - access per app, closed by default, with defaults from Parent or Kid
     ([ADR 0005](adr/0005-access-per-app-closed-by-default.md));
   - one app at a time, with a one-time user migration ([ADR 0006](adr/0006-move-one-app-at-a-time.md)).
+- **Shared check decided:** the code that asks the portal is one package that every app installs, not a copy in each app
+  ([ADR 0007](adr/0007-one-shared-portal-check.md)). How apps install it is still open (D9).
 - **Running apps checked** ([app-migration.md](app-migration.md)): all five can take access and roles from the portal.
   homework, homeparentcontrol and homecal need a small member table; homestorm and homenews don't.
 - **Machine checked:** 34 of 62 GB of memory free with the desktop in normal use, no swap. Everything in k3s uses about

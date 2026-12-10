@@ -39,6 +39,7 @@ homejobboard isn't included: it isn't running.
 | D6 | Order of the apps | homestorm, homenews, homework, homeparentcontrol, homecal: simplest first, and homecal last because of its iOS app. | open |
 | D7 | Will others use homenews or homestorm? | If others read homenews, make stars, notes and read marks personal when it moves. | open: the user's call |
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open |
+| D9 | How apps install the shared check package | Simplest if homeportal is public, like the sibling repos. While it's private, every app's build needs a token to download the package. Settle it in M4. | open |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).
@@ -61,7 +62,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 
 ### M2: Open decisions settled 🔄
 
-- [ ] D1–D6 decided and recorded (D7 and D8 can wait for their app)
+- [ ] D1–D6 decided and recorded (D7 and D8 can wait for their app, D9 for M4)
 
 ### M3: Scaffold and data model ⬜
 
@@ -72,6 +73,7 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 ### M4: Access check ⬜
 
 - [ ] The check and the family list
+- [ ] `@homeportal/client`, the shared package every app installs ([ADR 0007](adr/0007-one-shared-portal-check.md))
 - [ ] Tests: no entry, paused person, expired session, unknown app, wrong app secret
 
 ### M5: Web app ⬜

@@ -1,8 +1,9 @@
 # Sign-in and Access Design
 
 How a person signs in, how an app knows who they are, and what the portal stores. The decisions behind this are ADRs
-[0003](adr/0003-portal-owns-people-access-and-roles.md), [0004](adr/0004-one-portal-session.md) and
-[0005](adr/0005-access-per-app-closed-by-default.md). Parts marked *proposed* are still open in [plan.md](plan.md).
+[0003](adr/0003-portal-owns-people-access-and-roles.md), [0004](adr/0004-one-portal-session.md),
+[0005](adr/0005-access-per-app-closed-by-default.md) and [0007](adr/0007-one-shared-portal-check.md). Parts marked
+*proposed* are still open in [plan.md](plan.md).
 
 ---
 
@@ -55,7 +56,8 @@ Argo CD and Grafana are also rows in `apps`, but the portal only shows their lin
 
 ## What apps call (*proposed*)
 
-Both calls go from the app's API to the portal's API, inside the cluster.
+Both calls go from the app's API to the portal's API, inside the cluster. Apps don't write the check themselves: they
+install the shared package ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 
 | Call | Sends | Gets back |
 |---|---|---|

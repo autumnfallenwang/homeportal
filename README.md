@@ -41,3 +41,4 @@ household stay in a local, gitignored `private/` folder.
 | [0004](docs/adr/0004-one-portal-session.md) | One portal session, shared by every home app |
 | [0005](docs/adr/0005-access-per-app-closed-by-default.md) | Access is set per app, closed by default, and checked in each app's API |
 | [0006](docs/adr/0006-move-one-app-at-a-time.md) | Move one app at a time, with a one-time user migration |
+| [0007](docs/adr/0007-one-shared-portal-check.md) | The portal check is one shared package that every app installs |

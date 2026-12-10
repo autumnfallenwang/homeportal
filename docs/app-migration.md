@@ -21,7 +21,8 @@ The order above is the proposed order, simplest first ([plan.md](plan.md), D6).
 1. Back up its database.
 2. Add its people to the portal and set their access.
 3. Link its existing users to portal people, keeping the app's row IDs.
-4. Replace its session check with the portal check, in the API.
+4. Install `@homeportal/client` in its API and replace the session check with it. The app's own role rules stay
+   ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 5. Remove its sign-in, register, invite and password pages, and its password and session data for people.
 6. Test: a person with access, a person without, nobody signed in, each role, and device keys.
 
