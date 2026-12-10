@@ -1,0 +1,16 @@
+node_modules/
+.turbo/
+.next/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+cluster-secrets.env
+*.log
+*.tsbuildinfo
+.DS_Store
+.playwright-mcp/
+
+# Notes about the live apps and the household: never commit
+private/
