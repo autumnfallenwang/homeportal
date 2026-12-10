@@ -20,8 +20,8 @@ spec:
         - values.yaml
       # The GHA workflow (bump-arch-infra job) rewrites BOTH api.image.tag and
       # web.image.tag to the same commit SHA on every successful main build, so
-      # ArgoCD rolls api + web together. The images are public on GHCR (they
-      # inherit the public repo's visibility), so the cluster needs no pull secret.
+      # ArgoCD rolls api + web together. The images are public on GHCR (set
+      # on each package's settings page), so the cluster needs no pull secret.
       parameters:
         - name: api.image.tag
           value: "latest"

@@ -39,7 +39,7 @@ homejobboard isn't included: it isn't running.
 | D6 | Order of the apps | homenews, homestorm, homework, homeparentcontrol, homecal | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
 | D7 | Will others use homenews or homestorm? | If others read homenews, make stars, notes and read marks personal when it moves. Settle it in M8. | open: the user's call |
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
-| D9 | How apps install the shared check package | A versioned `.tgz`. If homeportal is public, apps install it from a GitHub release (`client-v*`), with no token. While it's private, the file is committed in each app. Settle it with the repo's visibility. | open: the user's call |
+| D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).
@@ -86,10 +86,12 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 
 - [x] Dockerfiles, Helm chart, CI, memory limits; production images checked locally
 - [x] Nightly backup script, with a restore tried once (locally)
-- [ ] Repo visibility (D9), so Argo CD and the cluster can read the chart and the images
-- [ ] **By the user:** the names `homeportal` and `homeportal-api` in the router's DNS
+- [x] Repo public (D9), so Argo CD can read the chart
+- [ ] **By the user:** both images public, on each package's settings page (GitHub has no API for it)
+- [x] **By the user:** the names `homeportal` and `homeportal-api` in the router's DNS
 - [x] CI green, both images on GHCR; namespace and `homeportal-secrets` created in the cluster
-- [ ] `arch-infra` entry, first sync, a check on the cluster
+- [x] `arch-infra` entry, and `ARCH_INFRA_TOKEN` so CI bumps the image tags
+- [ ] First sync, a check on the cluster
 - [ ] **By the user:** create the admin right after the first sync
 
 ### M7: Family set up ⬜

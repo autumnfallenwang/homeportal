@@ -18,9 +18,11 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 - **Production images checked on this machine** with a stand-in app: first-run admin, a kid added from the defaults, the
   password link, opening the app without signing in again, coming back to the same page after sign-in, pausing, the
   portal being down (the app answers 503), the reset command, and a backup restored. About 135 MB in use in total.
-- **Ready to deploy, not deployed (M6):** CI is green and the images are on GHCR, but the repo and images are private, so
-  Argo CD and the cluster can't read them. The namespace and `homeportal-secrets` exist (values in the gitignored
-  `private/cluster-secrets.env`), and the cluster accepts the chart in a dry run. Open: D9 and the two DNS names.
+- **Deploy started (M6):** the repo is public, which settles D9: apps install the client from a GitHub release. Both DNS
+  names work, arch-infra has the Argo CD Application, and `ARCH_INFRA_TOKEN` (the token the other home apps use) is set.
+  `homeportal-secrets` exists, with its values in the gitignored `private/cluster-secrets.env`.
+- **Images stay private when the repo goes public.** They were first built while the repo was private and kept that, so
+  the cluster can't pull them until each one is made public on its settings page.
 - **Decided:** portal admin is separate from Parent ([ADR 0008](adr/0008-portal-admin-separate-from-parent.md)),
   one-time password links ([ADR 0009](adr/0009-one-time-password-links.md)), two calls inside the cluster
   ([ADR 0010](adr/0010-two-calls-inside-the-cluster.md)), and homenews moves first
@@ -38,7 +40,7 @@ A dated log of what was done and decided, newest first. The plan and milestone s
     ([ADR 0005](adr/0005-access-per-app-closed-by-default.md));
   - one app at a time, with a one-time user migration ([ADR 0006](adr/0006-move-one-app-at-a-time.md)).
 - **Shared check decided:** the code that asks the portal is one package that every app installs, not a copy in each app
-  ([ADR 0007](adr/0007-one-shared-portal-check.md)). How apps install it is still open (D9).
+  ([ADR 0007](adr/0007-one-shared-portal-check.md)). How apps install it was settled later that day (D9).
 - **Running apps checked** ([app-migration.md](app-migration.md)): all five can take access and roles from the portal.
   homework, homeparentcontrol and homecal need a small member table; homestorm and homenews don't.
 - **Machine checked:** 34 of 62 GB of memory free with the desktop in normal use, no swap. Everything in k3s uses about
