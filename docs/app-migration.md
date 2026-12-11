@@ -33,6 +33,11 @@ The order above is the order they move in ([ADR 0011](adr/0011-homenews-moves-fi
 
 ### homenews
 
+**Moved 2026-12-10** (homenews `f6162ee`). The API runs `portalAuth` on every route but `/health`, after CORS that
+allows only `http://homenews.arch.internal`. The web app checks each page load in Next.js middleware (Node runtime)
+with `createPortalClient().check()`, and its server passes the visitor's cookie on to the API. Data stays shared.
+What was found before the move:
+
 - No login today, so this adds a check instead of replacing one. Both the web app and the API need it.
 - Stars, notes, read marks, highlights and settings are shared by everyone. Their tables already have an unused
   `user_id`, so they could become personal.

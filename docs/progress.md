@@ -6,6 +6,13 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-10
 
+- **homenews moved (M8).** It had no login; now every page and API route but `/health` needs a portal session with
+  News access, and its data stays shared (D7 for homenews). The client package was released as `client-v0.1.0`, with
+  Hono made an optional peer so a Next.js app can install it. Tried first on this machine with the portal from
+  `deploy/compose.yaml`: sign-in and back to the same page, server-built pages and browser calls with the cookie, a
+  session ending while a page is open, a person without access, and the portal stopped (homenews answers 503 and shows
+  a page that says so). On the cluster: the portal answers homenews's checks from inside the cluster, pages without a
+  session go to sign-in, and a change from another site's page is refused.
 - **No family role ([ADR 0012](adr/0012-no-family-role.md)):** a person is a portal admin or not, and has access and a
   role per app. Parent, Kid and the Defaults screen are gone: a new person opens nothing until an admin ticks each app,
   in the same form that adds them. Migration 0002 drops the column and the defaults table and keeps everyone's access;
