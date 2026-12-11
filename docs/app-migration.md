@@ -49,9 +49,18 @@ What was found before the move:
 
 ### homestorm
 
+Moved 2026-12-11 (homestorm `1c1d8d8`, then `85c3858`). See homestorm's ADR 0022.
+
 - One admin login. Only Better Auth's own tables point to `users`, so the whole user table can go.
-- Meetings don't belong to anyone: everyone with access sees and controls all of them.
-- Name, email and password leave Settings → Profile. Appearance stays.
+- Meetings didn't belong to anyone: everyone with access saw and controlled all of them. Now each meeting has an owner
+  (the portal person ID), the list shows only yours, and any other meeting is a 404 on every route.
+- The existing meetings were given to the one person who had used homestorm by a one-off script, before a second
+  migration made the owner required and dropped the Better Auth tables.
+- A person's meetings are deleted 7 days after the portal stops listing them for homestorm (hourly, with the app
+  secret). A paused person keeps theirs.
+- Name, email and password left Settings → Profile, which now links to the portal's account page. Appearance stays.
+- Argo CD applies an app's chart from its main branch before CI bumps the image, so a chart change the old image can't
+  run with has to wait for a second deploy. homestorm kept `BETTER_AUTH_SECRET` in its chart for one deploy for this.
 
 ### homework
 

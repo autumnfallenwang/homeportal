@@ -4,6 +4,22 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-11
+
+- **homestorm moved (M9).** Decided with the user (D7 for homestorm): access only, no roles; each person sees only
+  their own meetings, and a portal admin can't see anyone's; no sharing yet; a person's meetings are deleted 7 days
+  after the portal stops listing them for homestorm (a paused person keeps theirs). Every `/api` route needs a portal
+  session with homestorm access, and any meeting but your own is a 404. The first use of `family()`: homestorm asks it
+  hourly, with its app secret, who still has access.
+- **Tried first on this machine** with the portal from `deploy/compose.yaml` and three throwaway people, then deployed
+  in two steps: the owner column, the 12 existing meetings given to the user, then the owner made required and
+  homestorm's Better Auth tables dropped. Backed up first, with a copy kept off the cluster.
+- **Learned:** Argo CD applies an app's chart from its main branch before CI bumps the image. A chart change the
+  running image can't start with (homestorm's old image needed `BETTER_AUTH_SECRET`) has to wait for the next deploy.
+  Noted in [app-migration.md](app-migration.md) for the next apps.
+- **Left for the user:** their homestorm access, its app secret in homestorm's `private/cluster-secrets.env`, and "Uses
+  the portal's sign-in" on for homestorm and News in Admin → Apps.
+
 ## 2026-12-10
 
 - **homenews moved (M8).** It had no login; now every page and API route but `/health` needs a portal session with

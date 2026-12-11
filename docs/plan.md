@@ -37,7 +37,7 @@ homejobboard isn't included: it isn't running.
 | D4 | How apps call the portal | Two calls inside the cluster, with a secret per app for the family list | decided: [ADR 0010](adr/0010-two-calls-inside-the-cluster.md) |
 | D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use. The apps hold no passwords, so the portal has to check it: a third call, to design in M11. | open until M11 |
 | D6 | Order of the apps | homenews, homestorm, homework, homeparentcontrol, homecal | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
-| D7 | Will others use homenews or homestorm? | homenews: its data stays shared, with access only (no roles); personal stars and notes can come later through its unused `user_id`. homestorm: settle it in M9. | homenews decided 2026-12-10; homestorm open |
+| D7 | Will others use homenews or homestorm? | homenews: its data stays shared, with access only (no roles); personal stars and notes can come later through its unused `user_id`. homestorm: access only (no roles); each person sees only their own meetings, a portal admin included; no sharing yet; a person's meetings are deleted 7 days after their access goes (homestorm's ADR 0022). | decided: homenews 2026-12-10, homestorm 2026-12-11 |
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
 | D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
@@ -107,7 +107,9 @@ One milestone each, following [app-migration.md](app-migration.md):
 
 - [x] M8: homenews, 2026-12-10: every page and API route but `/health` needs a portal session with News access. Left
   for the user: their own News access, and "Uses the portal's sign-in" on in Admin → Apps.
-- [ ] M9: homestorm
+- [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep. Left for
+  the user: their own homestorm access, its app secret in homestorm's `private/cluster-secrets.env`, and "Uses the
+  portal's sign-in" on in Admin → Apps.
 - [ ] M10: homework
 - [ ] M11: homeparentcontrol
 - [ ] M12: homecal and its iOS app
