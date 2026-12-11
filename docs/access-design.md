@@ -59,7 +59,7 @@ a portal admin.
 | Table | One row per | Key fields |
 |---|---|---|
 | `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; active or paused, portal admin |
-| `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, whether it has moved, a hash of its secret |
+| `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, a hash of its secret |
 | `access` | person and app | role, if the app has roles |
 | `sign_in_log` | password given to the portal | person, email as typed, time, result, browser; kept 180 days |
 

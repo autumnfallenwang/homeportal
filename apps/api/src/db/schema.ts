@@ -110,8 +110,6 @@ export const apps = pgTable(
     kind: text().$type<AppKind>().notNull().default("app"),
     /** The roles the app offers. Empty: access or no access. */
     roles: text().array().notNull().default([]),
-    /** The app has moved, so it enforces the access set here. */
-    usesPortal: boolean().notNull().default(false),
     /** SHA-256 of the secret the app sends for the family list. */
     secretHash: text().unique(),
     position: integer().notNull().default(100),

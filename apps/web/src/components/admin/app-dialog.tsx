@@ -22,7 +22,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api, messageOf } from "@/lib/api";
-import { Toggle } from "./person-dialog";
 
 /** Register an app (`app` null), or change one: its tile, its roles, its secret. */
 export function AppDialog({
@@ -42,7 +41,6 @@ export function AppDialog({
   const [icon, setIcon] = useState<Icon>(app?.icon ?? "app");
   const [kind, setKind] = useState<AppKind>(app?.kind ?? "app");
   const [roles, setRoles] = useState(app?.roles.join(", ") ?? "");
-  const [usesPortal, setUsesPortal] = useState(app?.usesPortal ?? false);
   const [step, setStep] = useState<"form" | "remove" | "secret">("form");
   const [secret, setSecret] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -71,7 +69,6 @@ export function AppDialog({
       icon,
       kind,
       roles: kind === "app" ? roles.split(/[\s,]+/).filter(Boolean) : [],
-      usesPortal: kind === "app" && usesPortal,
     };
     void run(
       () => (app ? api.updateApp(app.key, fields) : api.addApp({ key, ...fields })),
@@ -159,21 +156,13 @@ export function AppDialog({
               </div>
             </div>
             {kind === "app" && (
-              <>
-                <Field
-                  label="Roles"
-                  placeholder="parent, child"
-                  hint="Separated by commas. Leave empty if people simply have access or don't."
-                  value={roles}
-                  onChange={(e) => setRoles(e.target.value)}
-                />
-                <Toggle
-                  label="Uses the portal's sign-in"
-                  hint="Turn on once the app has moved. Until then it ignores the access set here."
-                  checked={usesPortal}
-                  onChange={setUsesPortal}
-                />
-              </>
+              <Field
+                label="Roles"
+                placeholder="parent, child"
+                hint="Separated by commas. Leave empty if people simply have access or don't."
+                value={roles}
+                onChange={(e) => setRoles(e.target.value)}
+              />
             )}
             {app && (
               <div className="flex flex-wrap gap-2 border-t pt-4">

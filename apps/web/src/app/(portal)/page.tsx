@@ -70,11 +70,6 @@ function Tiles({ label, apps }: { label: string; apps: HomeApp[] }) {
             <span className="min-w-0">
               <span className="block font-medium">{app.name}</span>
               <span className="block text-sm text-muted-foreground">{app.description}</span>
-              {!app.usesPortal && (
-                <span className="mt-0.5 block text-xs text-muted-foreground">
-                  Separate from this sign-in
-                </span>
-              )}
             </span>
           </a>
         </li>

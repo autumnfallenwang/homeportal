@@ -38,13 +38,7 @@ export default function AppsPage() {
               <div className="min-w-0 flex-1 basis-56">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium">{app.name}</span>
-                  {app.kind === "link" ? (
-                    <Badge variant="outline">Admin link</Badge>
-                  ) : app.usesPortal ? (
-                    <Badge variant="secondary">Uses the portal</Badge>
-                  ) : (
-                    <Badge variant="outline">Not moved yet</Badge>
-                  )}
+                  {app.kind === "link" && <Badge variant="outline">Admin link</Badge>}
                 </div>
                 <p className="truncate text-sm text-muted-foreground">{app.url}</p>
                 {app.kind === "app" && (

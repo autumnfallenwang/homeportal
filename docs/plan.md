@@ -41,6 +41,7 @@ homejobboard isn't included: it isn't running.
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
 | D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
+| D11 | Marking which apps have moved | Removed: the "Uses the portal's sign-in" switch only changed two labels (the front page's "Separate from this sign-in" and Admin → Apps' "Not moved yet"), and every app is moving. Migration 0003 drops the column. | decided 2026-12-11 |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).
@@ -105,11 +106,9 @@ Status: ✅ done · 🔄 in progress · ⬜ not started
 
 One milestone each, following [app-migration.md](app-migration.md):
 
-- [x] M8: homenews, 2026-12-10: every page and API route but `/health` needs a portal session with News access. Left
-  for the user: their own News access, and "Uses the portal's sign-in" on in Admin → Apps.
-- [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep. Left for
-  the user: their own homestorm access, its app secret in homestorm's `private/cluster-secrets.env`, and "Uses the
-  portal's sign-in" on in Admin → Apps.
+- [x] M8: homenews, 2026-12-10: every page and API route but `/health` needs a portal session with News access.
+- [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep with its
+  app secret.
 - [ ] M10: homework
 - [ ] M11: homeparentcontrol
 - [ ] M12: homecal and its iOS app

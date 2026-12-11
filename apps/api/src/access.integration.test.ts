@@ -145,6 +145,35 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
     expect(JSON.stringify(apps)).not.toMatch(/hps_|secretHash/);
   });
 
+  it("lists only the secret's own app, whichever app the caller says it is", async () => {
+    await addPerson(app, admin, SAM);
+    await addPerson(app, admin, {
+      name: "Jo",
+      email: "jo@example.com",
+      access: [{ app: "homenews", role: null }],
+    });
+    const secretFor = async (key: string) =>
+      ((await (await admin.post(`/api/admin/apps/${key}/secret`)).json()) as { secret: string })
+        .secret;
+    const news = await secretFor("homenews");
+    const homework = await secretFor("homework");
+    const familyOf = (secret: string, claims: string) =>
+      createPortalClient({
+        app: claims,
+        apiUrl: "http://portal",
+        fetch: toPortal,
+        secret,
+      }).family();
+
+    // The secret alone decides the app: naming another app gets the secret's own list, never the other's.
+    expect((await familyOf(news, "homework")).map((p) => p.name)).toEqual(["Jo"]);
+    expect((await familyOf(homework, "homenews")).map((p) => p.name)).toEqual(["Sam"]);
+    // Making one app's secret leaves the other's working.
+    expect((await familyOf(news, "homenews")).map((p) => p.name)).toEqual(["Jo"]);
+    // A link has no people, so it can't have a secret.
+    expect((await admin.post("/api/admin/apps/grafana/secret")).status).toBe(404);
+  });
+
   it("keeps the admin screens to portal admins", async () => {
     const jo = await addPerson(app, admin, { name: "Jo", email: "jo@example.com" });
     for (const path of ["people", "apps", "sign-ins"]) {
@@ -218,9 +247,7 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
     expect((await patch({ roles: ["parent"] })).status).toBe(409);
     expect((await patch({ roles: [] })).status).toBe(409);
     expect((await patch({ kind: "link" })).status).toBe(409);
-    expect((await patch({ roles: ["parent", "child", "guest"], usesPortal: true })).status).toBe(
-      200,
-    );
+    expect((await patch({ roles: ["parent", "child", "guest"] })).status).toBe(200);
     expect((await patch({ url: "javascript:alert(1)" })).status).toBe(400);
 
     expect((await admin.delete("/api/admin/apps/homework")).status).toBe(204);

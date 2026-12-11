@@ -17,8 +17,15 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 - **Learned:** Argo CD applies an app's chart from its main branch before CI bumps the image. A chart change the
   running image can't start with (homestorm's old image needed `BETTER_AUTH_SECRET`) has to wait for the next deploy.
   Noted in [app-migration.md](app-migration.md) for the next apps.
-- **Left for the user:** their homestorm access, its app secret in homestorm's `private/cluster-secrets.env`, and "Uses
-  the portal's sign-in" on for homestorm and News in Admin → Apps.
+- **homestorm's app secret** made by the user and installed: in homestorm's gitignored `private/cluster-secrets.env` and
+  the cluster's `homestorm-secrets`, never printed. Its hash matched the portal's, and the first sweep got a 200. Live
+  checks inside the cluster: the key lists the one person with homestorm access (id, name, email, role, active); the
+  key without "Bearer", with one character changed, a random key of the same shape, no key, and the key sent as a
+  cookie all get 401 (`family.refused` logged); `/internal/family` is a 404 from the home network on both portal hosts.
+  A new test: a secret lists only its own app, whichever app the caller claims to be. homestorm's old
+  `BETTER_AUTH_SECRET` was removed from the file and the cluster.
+- **The "Uses the portal's sign-in" switch removed (D11):** it only changed two labels, and every app is moving.
+  Migration 0003 drops `apps.uses_portal`.
 
 ## 2026-12-10
 

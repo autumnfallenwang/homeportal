@@ -22,7 +22,7 @@ describe("input rules", () => {
     ).toBe(false);
     const app = { key: "homework", name: "Homework", url: "http://x.y" };
     expect(CreateAppInput.safeParse({ ...app, roles: ["a", "a"] }).success).toBe(false);
-    expect(CreateAppInput.parse(app)).toMatchObject({ roles: [], kind: "app", usesPortal: false });
+    expect(CreateAppInput.parse(app)).toMatchObject({ roles: [], kind: "app" });
   });
 
   it("refuses a short password", () => {

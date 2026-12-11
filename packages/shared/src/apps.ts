@@ -57,8 +57,6 @@ const appFields = {
     .refine((roles) => new Set(roles).size === roles.length, {
       message: "A role is listed twice.",
     }),
-  /** Off until the app has moved: before that it ignores the access set here. */
-  usesPortal: z.boolean(),
 };
 
 export const CreateAppInput = z.object({
@@ -68,7 +66,6 @@ export const CreateAppInput = z.object({
   icon: appFields.icon.default("app"),
   kind: appFields.kind.default("app"),
   roles: appFields.roles.default([]),
-  usesPortal: appFields.usesPortal.default(false),
 });
 export type CreateAppInput = z.input<typeof CreateAppInput>;
 
@@ -87,7 +84,6 @@ export interface AdminApp {
   icon: AppIcon;
   kind: AppKind;
   roles: string[];
-  usesPortal: boolean;
   /** Whether a secret for the family list has been made. The secret itself is shown once and never again. */
   hasSecret: boolean;
 }
@@ -99,8 +95,6 @@ export interface HomeApp {
   description: string;
   url: string;
   icon: AppIcon;
-  /** False: the app hasn't moved, so signing in here doesn't sign you in there. */
-  usesPortal: boolean;
 }
 
 export interface HomeResponse {

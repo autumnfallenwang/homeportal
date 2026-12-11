@@ -24,7 +24,6 @@ const toAdminApp = (row: AppRow): AdminApp => ({
   icon: row.icon,
   kind: row.kind,
   roles: row.roles,
-  usesPortal: row.usesPortal,
   hasSecret: row.secretHash !== null,
 });
 
@@ -34,7 +33,6 @@ const toHomeApp = (row: AppRow): HomeApp => ({
   description: row.description,
   url: row.url,
   icon: row.icon,
-  usesPortal: row.usesPortal,
 });
 
 const inOrder = [asc(apps.position), asc(apps.name)] as const;

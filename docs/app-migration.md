@@ -26,7 +26,8 @@ The order above is the order they move in ([ADR 0011](adr/0011-homenews-moves-fi
 5. Remove its sign-in, register, invite and password pages, and its password and session data for people.
 6. Send its web's 401 to the portal's sign-in, and show a "no access" page on 403
    ([access-design.md](access-design.md#what-apps-call)). Allow only its own web address in CORS, with credentials.
-7. In the portal, Admin → Apps, turn on "Uses the portal's sign-in" for it.
+7. If it needs the family list (pickers, or cleaning up after people who lost access), make its secret in Admin →
+   Apps, then put it in the app's cluster secret as `HOMEPORTAL_APP_SECRET`.
 8. Test: a person with access, a person without, nobody signed in, each role, and device keys.
 
 ## Notes per app
