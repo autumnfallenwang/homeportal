@@ -20,6 +20,12 @@ it doesn't have today.
 
 ## Use it in an app
 
+Install the released package (it has no dependencies; Hono is needed only for the middleware):
+
+```sh
+pnpm add https://github.com/autumnfallenwang/homeportal/releases/download/client-v0.1.0/homeportal-client-0.1.0.tgz
+```
+
 ```ts
 import { type PortalEnv, portalAuth, requireRole } from "@homeportal/client";
 
@@ -31,6 +37,11 @@ app.get("/hello", (c) => c.json({ hello: c.get("person").name }));
 ```
 
 What it answers when someone can't come in is in [access-design.md](docs/access-design.md#what-apps-call).
+
+A Next.js web app can call `createPortalClient({ app }).check(cookieHeader)` in its middleware, to send people to sign
+in before a page renders. For local development, run the portal with `deploy/compose.yaml` and register the app at its
+local address, such as `http://localhost:3000`: cookies don't depend on the port, so the portal's cookie reaches the
+app's local API too.
 
 ## Develop
 
