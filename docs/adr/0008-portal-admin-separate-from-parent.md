@@ -1,6 +1,6 @@
 # 0008: Portal admin is its own setting, separate from Parent
 
-- **Status:** accepted
+- **Status:** accepted. The Parent role itself was removed later ([ADR 0012](0012-no-family-role.md)).
 - **Date:** 2026-12-10
 
 ## Context

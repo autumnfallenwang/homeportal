@@ -1,10 +1,9 @@
-// Admin screens: people, access, apps, defaults and the sign-in log. Portal admins only (ADR 0008).
+// Admin screens: people, access, apps and the sign-in log. Portal admins only (ADR 0008).
 
 import {
   CreateAppInput,
   CreatePersonInput,
   SetAccessInput,
-  SetDefaultsInput,
   UpdateAppInput,
   UpdatePersonInput,
 } from "@homeportal/shared";
@@ -17,11 +16,9 @@ import { createApp, createAppSecret, deleteApp, listApps, updateApp } from "../s
 import {
   createPasswordLink,
   createPerson,
-  getDefaults,
   listPeople,
   Refused,
   setAccess,
-  setDefaults,
   updatePerson,
 } from "../services/people.js";
 import { listSignIns } from "../services/sign-in.js";
@@ -41,7 +38,11 @@ export const adminRoutes = new Hono<Env>()
   .get("/people", async (c) => c.json(await listPeople()))
   .post("/people", async (c) => {
     const person = await createPerson(await readBody(c, CreatePersonInput));
-    changed("person.added", { target_id: person.id, access: person.access });
+    changed("person.added", {
+      target_id: person.id,
+      access: person.access,
+      is_admin: person.isAdmin,
+    });
     return c.json(person, 201);
   })
   .patch("/people/:id", async (c) => {
@@ -90,14 +91,6 @@ export const adminRoutes = new Hono<Env>()
     const secret = await createAppSecret(c.req.param("key"));
     changed("app.secret_created", { app: c.req.param("key") });
     return c.json({ secret }, 201);
-  })
-
-  .get("/defaults", async (c) => c.json(await getDefaults()))
-  .put("/defaults", async (c) => {
-    const { familyRole, access } = await readBody(c, SetDefaultsInput);
-    await setDefaults(familyRole, access);
-    changed("defaults.updated", { family_role: familyRole, access });
-    return c.json(await getDefaults());
   })
 
   .get("/sign-ins", async (c) => c.json(await listSignIns()));

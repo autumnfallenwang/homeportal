@@ -6,6 +6,10 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-10
 
+- **No family role ([ADR 0012](adr/0012-no-family-role.md)):** a person is a portal admin or not, and has access and a
+  role per app. Parent, Kid and the Defaults screen are gone: a new person opens nothing until an admin ticks each app,
+  in the same form that adds them. Migration 0002 drops the column and the defaults table and keeps everyone's access;
+  tried on a copy of the old schema with data first.
 - **The portal is live (M6 done)** at http://homeportal.arch.internal. The admin was created right after the first sync,
   and setup is closed. On the cluster: Argo CD shows it synced and healthy, `/health` answers, `/internal` isn't
   reachable from the home network, the logs show only the setup and the sign-in, and the first backup wrote a 19 KB

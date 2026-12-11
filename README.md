@@ -67,7 +67,7 @@ in `arch-infra` (`apps/homeportal.yaml`; review copy in `deploy/arch-infra/`).
 - **Backups:** every night at 03:40 (New York), the newest 14 kept, on the same disk as the database.
   `scripts/backup.sh list | now | fetch <name> | restore <file>`.
 - **Logs:** `{namespace="homeportal"} | json`. Sign-ins: `| event="sign_in"`. Changes by an admin:
-  `| event=~"person.*|access.*|app.*|defaults.*|password_link.*"`.
+  `| event=~"person.*|access.*|app.*|password_link.*"`.
 
 ## Docs
 
@@ -97,3 +97,4 @@ household stay in a local, gitignored `private/` folder.
 | [0009](docs/adr/0009-one-time-password-links.md) | Passwords are set from one-time links |
 | [0010](docs/adr/0010-two-calls-inside-the-cluster.md) | Apps make two calls to the portal, inside the cluster |
 | [0011](docs/adr/0011-homenews-moves-first.md) | homenews moves first, then from easy to hard |
+| [0012](docs/adr/0012-no-family-role.md) | No family role: a portal admin setting, and access and a role per app |

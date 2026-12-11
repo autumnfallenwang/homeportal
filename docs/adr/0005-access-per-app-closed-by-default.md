@@ -1,6 +1,6 @@
 # 0005: Access is set per app and closed by default
 
-- **Status:** accepted
+- **Status:** accepted; the family role and its defaults were removed by [ADR 0012](0012-no-family-role.md)
 - **Date:** 2026-12-10
 
 ## Context

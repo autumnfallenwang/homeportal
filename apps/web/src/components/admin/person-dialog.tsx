@@ -1,14 +1,6 @@
 "use client";
 
-import {
-  type AccessDefaults,
-  type AccessEntry,
-  type AdminApp,
-  FAMILY_ROLES,
-  type FamilyRole,
-  type PasswordLink,
-  type Person,
-} from "@homeportal/shared";
+import type { AccessEntry, AdminApp, PasswordLink, Person } from "@homeportal/shared";
 import { type SyntheticEvent, useId, useState } from "react";
 import { CopyBox, Field, FormError, SubmitButton } from "@/components/form";
 import { useMe } from "@/components/session";
@@ -22,16 +14,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { api, messageOf } from "@/lib/api";
-import { FAMILY_ROLE_LABEL, formatDateTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { AccessEditor } from "./access-editor";
 
 const sameAccess = (a: AccessEntry[], b: AccessEntry[]) =>
@@ -41,36 +26,27 @@ const sameAccess = (a: AccessEntry[], b: AccessEntry[]) =>
 export function PersonDialog({
   person,
   apps,
-  defaults,
   onClose,
   onSaved,
 }: {
   person: Person | null;
   apps: AdminApp[];
-  defaults: AccessDefaults;
   onClose: () => void;
   onSaved: () => void;
 }) {
   const me = useMe();
-  const id = useId();
   const [name, setName] = useState(person?.name ?? "");
   const [email, setEmail] = useState(person?.email ?? "");
-  const [familyRole, setFamilyRole] = useState<FamilyRole>(person?.familyRole ?? "kid");
-  const [access, setAccess] = useState<AccessEntry[]>(person?.access ?? defaults.kid);
+  // A new person can open nothing until an app is given here (ADR 0005).
+  const [access, setAccess] = useState<AccessEntry[]>(person?.access ?? []);
   const [active, setActive] = useState(person?.status !== "paused");
   const [isAdmin, setIsAdmin] = useState(person?.isAdmin ?? false);
   const [added, setAdded] = useState<{ name: string; link: PasswordLink } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function chooseFamilyRole(role: FamilyRole) {
-    setFamilyRole(role);
-    // Only a new person starts from the defaults. Changing someone's family role later changes no access.
-    if (!person) setAccess(defaults[role]);
-  }
-
   async function add() {
-    const created = await api.addPerson({ name, email, familyRole, access });
+    const created = await api.addPerson({ name, email, access, isAdmin });
     onSaved();
     setAdded({ name: created.name, link: await api.createPasswordLink(created.id) });
   }
@@ -79,7 +55,6 @@ export function PersonDialog({
     const patch = {
       ...(name.trim() !== current.name ? { name } : {}),
       ...(email.trim().toLowerCase() !== current.email ? { email } : {}),
-      ...(familyRole !== current.familyRole ? { familyRole } : {}),
       ...(active !== (current.status === "active")
         ? { status: active ? ("active" as const) : ("paused" as const) }
         : {}),
@@ -140,45 +115,25 @@ export function PersonDialog({
               onChange={(e) => setEmail(e.target.value)}
             />
             <div className="space-y-1.5">
-              <Label htmlFor={`${id}-role`}>Family role</Label>
-              <Select value={familyRole} onValueChange={(v) => chooseFamilyRole(v as FamilyRole)}>
-                <SelectTrigger id={`${id}-role`} className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {FAMILY_ROLES.map((role) => (
-                    <SelectItem key={role} value={role}>
-                      {FAMILY_ROLE_LABEL[role]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                {person
-                  ? "Changing it doesn't change the apps below."
-                  : "Fills in the apps below. You can change each one."}
-              </p>
-            </div>
-            <div className="space-y-1.5">
               <p className="text-sm font-medium">Apps</p>
               <AccessEditor apps={apps} value={access} onChange={setAccess} />
             </div>
-            {person && (
-              <div className="space-y-3">
+            <div className="space-y-3">
+              {person && (
                 <Toggle
                   label="Active"
                   hint="Off: they're signed out and can't open any app. Nothing is deleted."
                   checked={active}
                   onChange={setActive}
                 />
-                <Toggle
-                  label="Portal admin"
-                  hint="Can manage people, access and apps."
-                  checked={isAdmin}
-                  onChange={setIsAdmin}
-                />
-              </div>
-            )}
+              )}
+              <Toggle
+                label="Portal admin"
+                hint="Can manage people, access and apps. Opens no app by itself."
+                checked={isAdmin}
+                onChange={setIsAdmin}
+              />
+            </div>
             <FormError>{error}</FormError>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>

@@ -19,7 +19,6 @@ export interface PortalPerson {
 }
 
 export interface FamilyMember extends PortalPerson {
-  familyRole: "parent" | "kid";
   /** False for a paused person: they can't open the app, but their data still needs a name. */
   active: boolean;
 }

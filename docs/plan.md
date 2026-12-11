@@ -12,8 +12,8 @@ against this plan is logged in [progress.md](progress.md).
 ### In
 
 - **Sign-in:** email and password, sign-out, reset links, limits on password guessing, a log of sign-ins.
-- **People:** add, edit, pause; Parent or Kid.
-- **Access:** which apps each person can open and as what role, filled in from the family role.
+- **People:** add, edit, pause; portal admin or not.
+- **Access:** which apps each person can open and as what role, set one by one ([ADR 0012](adr/0012-no-family-role.md)).
 - **Front page:** the apps the signed-in person can open.
 - **For the apps:** the access check and the family list.
 - **Argo CD and Grafana:** links that only the admin sees, with their current logins.
@@ -40,6 +40,7 @@ homejobboard isn't included: it isn't running.
 | D7 | Will others use homenews or homestorm? | If others read homenews, make stars, notes and read marks personal when it moves. Settle it in M8. | open: the user's call |
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
+| D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).

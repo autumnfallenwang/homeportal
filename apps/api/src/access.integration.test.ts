@@ -11,7 +11,11 @@ import { addPerson, type browser, hasTestDb, resetDb, withAdmin } from "./test/d
 
 type Browser = ReturnType<typeof browser>;
 
-const SAM = { name: "Sam", email: "sam@example.com", familyRole: "kid" as const };
+const SAM = {
+  name: "Sam",
+  email: "sam@example.com",
+  access: [{ app: "homework", role: "child" }],
+};
 
 describe.skipIf(!hasTestDb)("access (integration)", () => {
   const app = createApp();
@@ -33,7 +37,7 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
   const open = (key: string, who: Browser) =>
     homeApp(key).request("/", { headers: { cookie: who.cookie() } });
 
-  it("opens the apps the family role gives, and no others", async () => {
+  it("opens the apps a person is given, and no others", async () => {
     const sam = await addPerson(app, admin, SAM);
     const homework = await open("homework", sam.browser);
     expect(homework.status).toBe(200);
@@ -110,6 +114,11 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
 
   it("gives the family list only for the app's own secret", async () => {
     const sam = await addPerson(app, admin, SAM);
+    const people = (await (await admin.get("/api/admin/people")).json()) as Person[];
+    const alex = people.find((p) => p.name === "Alex")!;
+    await admin.put(`/api/admin/people/${alex.id}/access`, {
+      access: [{ app: "homework", role: "parent" }],
+    });
     const family = (secret: string) =>
       createPortalClient({
         app: "homework",
@@ -137,12 +146,8 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
   });
 
   it("keeps the admin screens to portal admins", async () => {
-    const jo = await addPerson(app, admin, {
-      name: "Jo",
-      email: "jo@example.com",
-      familyRole: "parent",
-    });
-    for (const path of ["people", "apps", "defaults", "sign-ins"]) {
+    const jo = await addPerson(app, admin, { name: "Jo", email: "jo@example.com" });
+    for (const path of ["people", "apps", "sign-ins"]) {
       expect((await jo.browser.get(`/api/admin/${path}`)).status, path).toBe(403);
       expect((await app.request(`/api/admin/${path}`)).status, path).toBe(401);
       expect((await admin.get(`/api/admin/${path}`)).status, path).toBe(200);
@@ -158,12 +163,7 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
     const alex = people[0]!.id;
     expect((await admin.patch(`/api/admin/people/${alex}`, { isAdmin: false })).status).toBe(409);
     expect((await admin.patch(`/api/admin/people/${alex}`, { status: "paused" })).status).toBe(409);
-    const jo = await addPerson(app, admin, {
-      name: "Jo",
-      email: "jo@example.com",
-      familyRole: "parent",
-    });
-    await admin.patch(`/api/admin/people/${jo.id}`, { isAdmin: true });
+    const jo = await addPerson(app, admin, { name: "Jo", email: "jo@example.com", isAdmin: true });
     // Both at once: one of them has to fail.
     const both = await Promise.all([
       admin.patch(`/api/admin/people/${alex}`, { isAdmin: false }),
@@ -187,18 +187,22 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
     expect((await admin.patch("/api/admin/people/not-an-id", { name: "X" })).status).toBe(404);
   });
 
-  it("defaults fill in for new people and leave the others alone", async () => {
-    const sam = await addPerson(app, admin, SAM);
-    const res = await admin.put("/api/admin/defaults", {
-      familyRole: "kid",
+  it("adds a person with nothing open and no admin, unless given", async () => {
+    const kim = await addPerson(app, admin, { name: "Kim", email: "kim@example.com" });
+    const jo = await addPerson(app, admin, {
+      name: "Jo",
+      email: "jo@example.com",
       access: [{ app: "homenews", role: null }],
+      isAdmin: true,
     });
-    expect(res.status).toBe(200);
-    const kim = await addPerson(app, admin, { ...SAM, name: "Kim", email: "kim@example.com" });
     const people = (await (await admin.get("/api/admin/people")).json()) as Person[];
-    const of = (id: string) => people.find((p) => p.id === id)?.access;
-    expect(of(sam.id)).toEqual([{ app: "homework", role: "child" }]);
-    expect(of(kim.id)).toEqual([{ app: "homenews", role: null }]);
+    const of = (id: string) => people.find((p) => p.id === id);
+    expect(of(kim.id)).toMatchObject({ access: [], isAdmin: false });
+    expect(of(jo.id)).toMatchObject({ access: [{ app: "homenews", role: null }], isAdmin: true });
+    for (const key of ["homework", "homenews"])
+      expect((await open(key, kim.browser)).status, key).toBe(403);
+    expect((await open("homenews", jo.browser)).status).toBe(200);
+    expect((await jo.browser.get("/api/admin/people")).status).toBe(200);
   });
 
   it("registers, changes and removes apps without leaving odd roles behind", async () => {

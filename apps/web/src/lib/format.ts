@@ -1,6 +1,4 @@
-import type { AccessEntry, AdminApp, FamilyRole } from "@homeportal/shared";
-
-export const FAMILY_ROLE_LABEL: Record<FamilyRole, string> = { parent: "Parent", kid: "Kid" };
+import type { AccessEntry, AdminApp } from "@homeportal/shared";
 
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

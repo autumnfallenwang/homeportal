@@ -18,11 +18,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { api, messageOf } from "@/lib/api";
-import { accessSummary, FAMILY_ROLE_LABEL, formatDateTime, initials } from "@/lib/format";
+import { accessSummary, formatDateTime, initials } from "@/lib/format";
 
 const load = async () => {
-  const [people, apps, defaults] = await Promise.all([api.people(), api.apps(), api.defaults()]);
-  return { people, apps, defaults };
+  const [people, apps] = await Promise.all([api.people(), api.apps()]);
+  return { people, apps };
 };
 
 export default function PeoplePage() {
@@ -57,7 +57,6 @@ export default function PeoplePage() {
               <div className="min-w-0 flex-1 basis-56">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium">{person.name}</span>
-                  <Badge variant="secondary">{FAMILY_ROLE_LABEL[person.familyRole]}</Badge>
                   {person.isAdmin && <Badge variant="outline">Admin</Badge>}
                   {person.status === "paused" && <Badge variant="destructive">Paused</Badge>}
                 </div>
@@ -101,7 +100,6 @@ export default function PeoplePage() {
         <PersonDialog
           person={editing === "new" ? null : editing}
           apps={data.apps}
-          defaults={data.defaults}
           onClose={() => setEditing(null)}
           onSaved={() => void reload()}
         />

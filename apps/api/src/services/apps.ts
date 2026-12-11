@@ -10,7 +10,7 @@ import type {
 import { and, asc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../db/index.js";
-import { access, accessDefaults, apps } from "../db/schema.js";
+import { access, apps } from "../db/schema.js";
 import { isUniqueViolation, Refused } from "./people.js";
 import { randomToken, sha256 } from "./secrets.js";
 
@@ -88,19 +88,13 @@ export async function updateApp(key: string, patch: UpdateAppInput): Promise<Adm
     const isApp = (patch.kind ?? current.kind) === "app";
     const fits = (role: string | null) =>
       isApp && (roles.length === 0 ? role === null : role !== null && roles.includes(role));
-    const used = [
-      ...(await tx.select({ role: access.role }).from(access).where(eq(access.appKey, key))),
-      ...(await tx
-        .select({ role: accessDefaults.role })
-        .from(accessDefaults)
-        .where(eq(accessDefaults.appKey, key))),
-    ];
+    const used = await tx.select({ role: access.role }).from(access).where(eq(access.appKey, key));
     const misfit = used.find((u) => !fits(u.role));
     if (misfit)
       throw new Refused(
         misfit.role === null || !isApp
-          ? "Some people or defaults already have access to this app. Remove that first."
-          : `The role "${misfit.role}" is still used by a person or a default. Change that first.`,
+          ? "Some people already have access to this app. Remove that first."
+          : `The role "${misfit.role}" is still given to someone. Change that first.`,
         409,
       );
 

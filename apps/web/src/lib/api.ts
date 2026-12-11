@@ -1,13 +1,11 @@
 // HTTP client for the portal's API. Every call sends the session cookie.
 
 import type {
-  AccessDefaults,
   AccessEntry,
   AdminApp,
   ChangePasswordInput,
   CreateAppInput,
   CreatePersonInput,
-  FamilyRole,
   HomeResponse,
   Me,
   PasswordLink,
@@ -99,9 +97,6 @@ export const api = {
   removeApp: (key: string) => request<void>("DELETE", `/admin/apps/${key}`),
   createAppSecret: (key: string) => post<{ secret: string }>(`/admin/apps/${key}/secret`),
 
-  defaults: () => get<AccessDefaults>("/admin/defaults"),
-  setDefaults: (familyRole: FamilyRole, access: AccessEntry[]) =>
-    request<AccessDefaults>("PUT", "/admin/defaults", { familyRole, access }),
   signIns: () => get<SignInEntry[]>("/admin/sign-ins"),
 };
 

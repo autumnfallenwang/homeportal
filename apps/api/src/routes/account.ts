@@ -60,7 +60,7 @@ export const accountRoutes = new Hono<Env>()
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext('homeportal.setup'))`);
       const [row] = await tx.select({ n: count() }).from(users);
       if ((row?.n ?? 0) > 0) throw new Refused("The portal already has its admin.", 409);
-      const id = await insertPerson(tx, { name, email, familyRole: "parent", isAdmin: true });
+      const id = await insertPerson(tx, { name, email, isAdmin: true });
       await tx
         .insert(accounts)
         .values({ userId: id, accountId: id, providerId: "credential", password: hash });

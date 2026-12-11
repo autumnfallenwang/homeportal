@@ -28,9 +28,21 @@ Clicking an app on the portal's front page is the same: the app makes the same c
 | What can that role see and do? | doesn't know | decides and enforces |
 | App data: events, homework, rules, colors | doesn't store | stores |
 
+## Who can do what in the portal
+
+A person has two portal settings, and one line per app ([ADR 0012](adr/0012-no-family-role.md)). All of them are set by
+a portal admin.
+
+| Level | Setting | Values |
+|---|---|---|
+| Portal | Admin | yes or no. Manages people, access and apps; opens no app by itself. There's always one active admin. |
+| Portal | Status | active or paused. Paused: signed out everywhere, can't sign in, every app says no. |
+| Each app | Access | yes or no. No line means no. |
+| Each app | Role | one of the roles the app offers; none for an app without roles |
+
 ## Example: adding a kid
 
-1. A portal admin adds the person and picks **Kid**. The defaults fill in, and any line can be changed:
+1. A portal admin adds the person, ticks their apps and picks a role for each. Nothing is open until it's ticked:
 
    | App | Access | Role |
    |---|---|---|
@@ -46,10 +58,9 @@ Clicking an app on the portal's front page is the same: the app makes the same c
 
 | Table | One row per | Key fields |
 |---|---|---|
-| `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; family role, active or paused, portal admin |
+| `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; active or paused, portal admin |
 | `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, whether it has moved, a hash of its secret |
 | `access` | person and app | role, if the app has roles |
-| `access_defaults` | family role and app | the role filled in for a new person |
 | `sign_in_log` | password given to the portal | person, email as typed, time, result, browser; kept 180 days |
 
 Argo CD and Grafana are also rows in `apps`, but the portal only shows their links.

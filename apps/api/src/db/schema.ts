@@ -4,7 +4,7 @@
 // drizzle.config.ts and db/index.ts), status values as plain text checked by Zod and a CHECK constraint, timestamps
 // with time zone.
 
-import type { AppIcon, AppKind, FamilyRole, PersonStatus, SignInResult } from "@homeportal/shared";
+import type { AppIcon, AppKind, PersonStatus, SignInResult } from "@homeportal/shared";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -31,19 +31,14 @@ export const users = pgTable(
     email: text().notNull().unique(),
     emailVerified: boolean().notNull().default(false),
     image: text(),
-    /** Fills in the default apps when a person is added (ADR 0005). It gives no access by itself. */
-    familyRole: text().$type<FamilyRole>().notNull(),
     /** A paused person can't sign in or open any app. Nothing of theirs is deleted. */
     status: text().$type<PersonStatus>().notNull().default("active"),
-    /** May manage people, access and apps (ADR 0008). Separate from Parent. */
+    /** May manage people, access and apps (ADR 0008). Opens no app by itself. */
     isAdmin: boolean().notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [
-    check("users_family_role", sql`${t.familyRole} in ('parent', 'kid')`),
-    check("users_status", sql`${t.status} in ('active', 'paused')`),
-  ],
+  (t) => [check("users_status", sql`${t.status} in ('active', 'paused')`)],
 );
 
 export const sessions = pgTable(
@@ -140,22 +135,6 @@ export const access = pgTable(
     createdAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.appKey] }), index("access_app").on(t.appKey)],
-);
-
-/** What a new Parent or Kid starts with. Changing it doesn't touch people who already exist. */
-export const accessDefaults = pgTable(
-  "access_defaults",
-  {
-    familyRole: text().$type<FamilyRole>().notNull(),
-    appKey: text()
-      .notNull()
-      .references(() => apps.key, { onDelete: "cascade" }),
-    role: text(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.familyRole, t.appKey] }),
-    check("access_defaults_family_role", sql`${t.familyRole} in ('parent', 'kid')`),
-  ],
 );
 
 /** Every sign-in attempt. Also what limits password guessing (services/sign-in.ts). */

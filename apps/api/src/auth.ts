@@ -39,7 +39,6 @@ export const auth = betterAuth({
   // Our own columns on `users`, declared so Better Auth accepts the schema. `input: false`: it never writes them.
   user: {
     additionalFields: {
-      familyRole: { type: "string", required: true, input: false },
       status: { type: "string", required: true, input: false, defaultValue: "active" },
       isAdmin: { type: "boolean", required: true, input: false, defaultValue: false },
     },

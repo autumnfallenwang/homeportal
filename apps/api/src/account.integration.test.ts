@@ -16,7 +16,11 @@ import {
   withAdmin,
 } from "./test/db.js";
 
-const SAM = { name: "Sam", email: "sam@example.com", familyRole: "kid" as const };
+const SAM = {
+  name: "Sam",
+  email: "sam@example.com",
+  access: [{ app: "homework", role: "child" }],
+};
 
 describe.skipIf(!hasTestDb)("account (integration)", () => {
   const app = createApp();
@@ -36,7 +40,7 @@ describe.skipIf(!hasTestDb)("account (integration)", () => {
     expect(await (await b.get("/api/public/setup-state")).json()).toEqual({ needsAdmin: false });
     const people = await db.select().from(users);
     expect(people).toHaveLength(1);
-    expect(people[0]).toMatchObject({ isAdmin: true, familyRole: "parent" });
+    expect(people[0]).toMatchObject({ isAdmin: true, status: "active" });
   });
 
   it("signs in with its own HttpOnly cookie, and out again", async () => {

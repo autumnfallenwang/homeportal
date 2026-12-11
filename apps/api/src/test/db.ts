@@ -3,14 +3,14 @@ import { sql } from "drizzle-orm";
 import type { createApp } from "../app.js";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
-import { accessDefaults, apps } from "../db/schema.js";
+import { apps } from "../db/schema.js";
 
 export const hasTestDb = Boolean(process.env.TEST_DATABASE_URL);
 
 /** Empty every table, then register three apps: one with roles, one without, one link. */
 export async function resetDb(): Promise<void> {
   await db.execute(
-    sql`TRUNCATE sign_in_log, access, access_defaults, apps, sessions, accounts, verifications, users CASCADE`,
+    sql`TRUNCATE sign_in_log, access, apps, sessions, accounts, verifications, users CASCADE`,
   );
   await db.insert(apps).values([
     {
@@ -21,10 +21,6 @@ export async function resetDb(): Promise<void> {
     },
     { key: "homenews", name: "News", url: "http://homenews.arch.internal" },
     { key: "grafana", name: "Grafana", url: "http://grafana.arch.internal", kind: "link" },
-  ]);
-  await db.insert(accessDefaults).values([
-    { familyRole: "parent", appKey: "homework", role: "parent" },
-    { familyRole: "kid", appKey: "homework", role: "child" },
   ]);
 }
 
@@ -77,7 +73,7 @@ export async function withAdmin(app: App) {
 export async function addPerson(
   app: App,
   admin: ReturnType<typeof browser>,
-  input: { name: string; email: string; familyRole: "parent" | "kid"; access?: unknown },
+  input: { name: string; email: string; access?: unknown; isAdmin?: boolean },
 ) {
   const { id } = (await (await admin.post("/api/admin/people", input)).json()) as { id: string };
   const token = await passwordToken(admin, id);

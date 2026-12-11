@@ -29,8 +29,8 @@ export const signedIn: MiddlewareHandler<Env> = async (c, next) => {
   // Only /api/me renews the session: the web app calls it once per page load.
   const session = await readSession(c.req.raw.headers, c.req.path === "/api/me");
   if (!session) return c.json({ error: "Sign in first." }, 401);
-  const { id, name, email, familyRole, isAdmin } = session.person;
-  c.set("me", { id, name, email, familyRole, isAdmin });
+  const { id, name, email, isAdmin } = session.person;
+  c.set("me", { id, name, email, isAdmin });
   for (const cookie of session.setCookie) c.header("set-cookie", cookie, { append: true });
   return withLogContext({ person_id: id }, next);
 };

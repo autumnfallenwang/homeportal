@@ -1,10 +1,7 @@
-// People, their family role, and what they can open (ADRs 0003, 0005, 0008).
+// People, whether they are portal admins, and what they can open (ADRs 0003, 0005, 0008, 0012).
 import { z } from "zod";
 import { Email, PersonName } from "./account.js";
 import { AppKey } from "./apps.js";
-
-export const FAMILY_ROLES = ["parent", "kid"] as const;
-export type FamilyRole = (typeof FAMILY_ROLES)[number];
 
 export const PERSON_STATUSES = ["active", "paused"] as const;
 export type PersonStatus = (typeof PERSON_STATUSES)[number];
@@ -23,9 +20,9 @@ export const AccessList = z
 export const CreatePersonInput = z.object({
   name: PersonName,
   email: Email,
-  familyRole: z.enum(FAMILY_ROLES),
-  /** Left out, the family role's defaults are used. */
-  access: AccessList.optional(),
+  /** Left out, they can open nothing: an admin gives each app (ADR 0005). */
+  access: AccessList.default([]),
+  isAdmin: z.boolean().default(false),
 });
 export type CreatePersonInput = z.input<typeof CreatePersonInput>;
 
@@ -33,7 +30,6 @@ export const UpdatePersonInput = z
   .object({
     name: PersonName,
     email: Email,
-    familyRole: z.enum(FAMILY_ROLES),
     status: z.enum(PERSON_STATUSES),
     isAdmin: z.boolean(),
   })
@@ -44,17 +40,11 @@ export type UpdatePersonInput = z.input<typeof UpdatePersonInput>;
 export const SetAccessInput = z.object({ access: AccessList });
 export type SetAccessInput = z.infer<typeof SetAccessInput>;
 
-export const SetDefaultsInput = z.object({ familyRole: z.enum(FAMILY_ROLES), access: AccessList });
-export type SetDefaultsInput = z.infer<typeof SetDefaultsInput>;
-
-export type AccessDefaults = Record<FamilyRole, AccessEntry[]>;
-
 /** The signed-in person, as the portal's own web app sees them. */
 export interface Me {
   id: string;
   name: string;
   email: string;
-  familyRole: FamilyRole;
   isAdmin: boolean;
 }
 

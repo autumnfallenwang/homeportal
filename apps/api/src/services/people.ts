@@ -1,25 +1,11 @@
 // People, their access and their password links.
 
-import type {
-  AccessDefaults,
-  AccessEntry,
-  FamilyRole,
-  PasswordLink,
-  Person,
-} from "@homeportal/shared";
+import type { AccessEntry, PasswordLink, Person } from "@homeportal/shared";
 import { and, asc, eq, inArray, max } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { type Database, db } from "../db/index.js";
-import {
-  access,
-  accessDefaults,
-  accounts,
-  apps,
-  signInLog,
-  users,
-  verifications,
-} from "../db/schema.js";
+import { access, accounts, apps, signInLog, users, verifications } from "../db/schema.js";
 import { randomToken } from "./secrets.js";
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -70,7 +56,6 @@ export async function listPeople(id?: string): Promise<Person[]> {
     id: p.id,
     name: p.name,
     email: p.email,
-    familyRole: p.familyRole,
     status: p.status,
     isAdmin: p.isAdmin,
     hasPassword: withPassword.has(p.id),
@@ -110,42 +95,22 @@ async function checkEntries(tx: Queryable, entries: AccessEntry[]): Promise<void
   }
 }
 
-export async function getDefaults(tx: Queryable = db): Promise<AccessDefaults> {
-  const rows = await tx.select().from(accessDefaults).orderBy(asc(accessDefaults.appKey));
-  const of = (role: FamilyRole) =>
-    rows.filter((r) => r.familyRole === role).map((r) => ({ app: r.appKey, role: r.role }));
-  return { parent: of("parent"), kid: of("kid") };
-}
-
-export async function setDefaults(familyRole: FamilyRole, entries: AccessEntry[]): Promise<void> {
-  await db.transaction(async (tx) => {
-    await checkEntries(tx, entries);
-    await tx.delete(accessDefaults).where(eq(accessDefaults.familyRole, familyRole));
-    if (entries.length)
-      await tx
-        .insert(accessDefaults)
-        .values(entries.map((e) => ({ familyRole, appKey: e.app, role: e.role })));
-  });
-}
-
 export interface NewPerson {
   name: string;
   email: string;
-  familyRole: FamilyRole;
   access?: AccessEntry[] | undefined;
-  isAdmin?: boolean;
+  isAdmin?: boolean | undefined;
 }
 
-/** Adds a person with the access given, or their family role's defaults. They have no password yet. */
+/** Adds a person with the access given, and nothing else. They have no password yet. */
 export async function insertPerson(tx: Tx, input: NewPerson): Promise<string> {
-  const entries = input.access ?? (await getDefaults(tx))[input.familyRole];
+  const entries = input.access ?? [];
   await checkEntries(tx, entries);
   const [row] = await tx
     .insert(users)
     .values({
       name: input.name,
       email: input.email,
-      familyRole: input.familyRole,
       isAdmin: input.isAdmin ?? false,
     })
     .returning({ id: users.id });
@@ -168,7 +133,7 @@ export async function createPerson(input: NewPerson): Promise<Person> {
 
 export async function updatePerson(
   id: string,
-  patch: Partial<Pick<Person, "name" | "email" | "familyRole" | "status" | "isAdmin">>,
+  patch: Partial<Pick<Person, "name" | "email" | "status" | "isAdmin">>,
 ): Promise<Person> {
   try {
     await db.transaction(async (tx) => {

@@ -1,6 +1,5 @@
 // The two questions an app asks (ADR 0010): who is this and can they use me, and who are my people.
 
-import type { FamilyRole } from "@homeportal/shared";
 import { and, asc, eq } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
@@ -67,7 +66,6 @@ export async function checkAccess(headers: Headers, appKey: string): Promise<Che
 }
 
 export interface FamilyMember extends CheckedPerson {
-  familyRole: FamilyRole;
   role: string | null;
   /** A paused person stays on the list: their events and homework still need a name. */
   active: boolean;
@@ -85,7 +83,6 @@ export async function familyList(secret: string): Promise<FamilyMember[] | null>
       id: users.id,
       name: users.name,
       email: users.email,
-      familyRole: users.familyRole,
       status: users.status,
       role: access.role,
     })
