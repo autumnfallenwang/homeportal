@@ -14,6 +14,20 @@ A dated log of what was done and decided, newest first. The plan and milestone s
   `client-v0.2.0`; apps that don't pass the option are answered as before. Tests: client 25, API 32 (5 new, which fail
   when the idle rule is removed).
 - **homeparentcontrol backed up** before anything changed (`private/backups/` in its repo; it had no backup at all).
+- **homeparentcontrol, deploy 1 (M11):** parents through the portal, with the password again after 15 minutes unused
+  and a Lock button; the Macs' device keys unchanged (homeparentcontrol's ADR 0016, `2846d85`). Who is a parent is the
+  portal's answer: the first creates the household, others join on their first visit, and the parent from before is
+  linked by email on theirs. Its own key check runs beside Better Auth's and only counts agreement, per key.
+- **Tried first on this machine** against a restored copy of its live database (the parent's email swapped for a test
+  one) and the portal from `deploy/compose.yaml` built from this tree: the link by email moved the membership and 36
+  audit rows; a second parent joined; someone without access saw "No access"; the password page after the idle time
+  (shortened to a minute), a wrong password refused and logged "again, for Parental control"; Lock asked at once;
+  "Not Alex? Sign out" went to sign-in; with the portal stopped the page waited while a device key still got 200; a
+  grant was recorded under the portal ID.
+- **Live:** the portal (`916a2d7`) and homeparentcontrol deployed, Synced and Healthy, migration 0006 applied. Signed
+  out → 401 with the portal's sign-in; the old sign-up → 404; CORS only for its own web; `/sign-in` → `/`; Ivy's Mac
+  mini syncing through the new pod with no key-check disagreement. Left: the user's first visit (which links them),
+  then deploy 2 after a day of agreement from both Macs.
 
 ## 2026-12-11
 

@@ -110,6 +110,7 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep with its
   app secret.
 - [ ] M10: homework
-- [ ] M11: homeparentcontrol (moved before M10): the password again (D5) in the portal first, then parents through the
-  portal with the Macs' keys unchanged, then the Macs' keys checked by homeparentcontrol itself
+- [ ] M11: homeparentcontrol (moved before M10), 🔄: the password again (D5) in the portal ✅, parents through the
+  portal with the Macs' keys unchanged ✅ (2026-12-13), then the Macs' keys checked by homeparentcontrol itself, after a
+  day of agreement
 - [ ] M12: homecal and its iOS app

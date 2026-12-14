@@ -74,11 +74,22 @@ Moved 2026-12-11 (homestorm `1c1d8d8`, then `85c3858`). See homestorm's ADR 0022
 
 ### homeparentcontrol
 
-- `household_members` has owner and parent, and `users` has admin, but no route checks them. One parent role is enough.
-- The portal also makes it possible to add a second parent, which the app can't do today.
-- Children stay as records with rules and Macs. They have no access to the app.
-- The Macs' keys belong to a service user. That user, the keys and their checks stay.
-- It asks for the password again (ADR 0004).
+Moving in two deploys from 2026-12-13 (homeparentcontrol `2846d85`, then a second). See its ADR 0016.
+
+- **The password again** ([ADR 0013](adr/0013-password-again-for-an-app.md)): the portal's part was built first. The
+  app passes `confirmAfterIdleMinutes: 15`; its web sends `confirm_needed` to the portal's `/confirm`, and its menu has
+  Lock. Signing in counts, so nobody is asked twice on the way in.
+- **Who is a parent is the portal's answer.** The first parent on a fresh database creates the household; anyone else
+  the portal lets in as a parent joins it on their first visit. That is also how a second parent is added now.
+- The one parent from before was linked by email on their first visit: membership and six audit columns
+  (`createdBy`, `grantedBy`, `revokedBy`, `publishedBy`, `acknowledgedBy`) moved to the portal ID. No app secret is
+  needed: no names are shown and nothing is cleaned up when someone leaves.
+- **The Macs' keys must not break:** a Mac that gets a 401 stops syncing until it restarts, and a rollback doesn't undo
+  that. So deploy 1 leaves Better Auth checking them, with the app's own check beside it, counting agreement per key.
+  Deploy 2 switches after a day with both Macs agreeing, then removes Better Auth.
+- No route checked `owner`, `parent` or `admin`; children stay records with rules and Macs, with no access.
+- Tried first on a restored copy of the live database, against the portal from its own tree. It had no backup at all;
+  one was taken first.
 
 ### homecal
 
