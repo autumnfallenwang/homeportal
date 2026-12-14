@@ -4,7 +4,7 @@ import type { SignInEntry, SignInResult } from "@homeportal/shared";
 import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
 import { auth, PAUSED } from "../auth.js";
 import { db } from "../db/index.js";
-import { signInLog, users } from "../db/schema.js";
+import { apps, signInLog, users } from "../db/schema.js";
 import { log } from "../lib/logger.js";
 
 /**
@@ -37,18 +37,29 @@ async function recentWrong(email: string): Promise<number> {
   return row?.n ?? 0;
 }
 
-async function record(email: string, result: SignInResult, userAgent: string | null) {
+async function record(
+  email: string,
+  result: SignInResult,
+  userAgent: string | null,
+  appKey: string | null,
+) {
   const [person] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
   await db.insert(signInLog).values({
     userId: person?.id ?? null,
     email,
     result,
     userAgent: userAgent?.slice(0, 300) ?? null,
+    appKey,
   });
   // The event without the email: a mistyped one can be a password.
   log[result === "ok" ? "info" : "warn"](
-    { event: "sign_in", result, ...(person ? { person_id: person.id } : {}) },
-    "sign-in attempt",
+    {
+      event: appKey ? "password_again" : "sign_in",
+      result,
+      ...(appKey ? { app: appKey } : {}),
+      ...(person ? { person_id: person.id } : {}),
+    },
+    appKey ? "password asked again" : "sign-in attempt",
   );
 }
 
@@ -72,31 +83,35 @@ export type PasswordOutcome =
   | { result: "ok"; setCookie: string[] }
   | { result: Exclude<SignInResult, "ok"> };
 
-/** Runs one password check under the guessing limit, and logs how it went. */
+/**
+ * Runs one password check under the guessing limit, and logs how it went. `appKey`: the password was asked again for
+ * this app (ADR 0013), which counts toward the same limit.
+ */
 function checkPassword(
   email: string,
   headers: Headers,
   attempt: () => Promise<{ headers: Headers }>,
-  limited = true,
+  { limited = true, appKey = null }: { limited?: boolean; appKey?: string | null } = {},
 ): Promise<PasswordOutcome> {
   const userAgent = headers.get("user-agent");
+  const note = (result: SignInResult) => record(email, result, userAgent, appKey);
   return oneAtATime(email, async () => {
     if (limited && (await recentWrong(email)) >= MAX_WRONG) {
-      await record(email, "limited", userAgent);
+      await note("limited");
       return { result: "limited" };
     }
     try {
       const setCookie = (await attempt()).headers.getSetCookie();
-      await record(email, "ok", userAgent);
+      await note("ok");
       return { result: "ok", setCookie };
     } catch (err) {
       const known = errorCode(err);
       if (known?.code === PAUSED) {
-        await record(email, "paused", userAgent);
+        await note("paused");
         return { result: "paused" };
       }
       if (known?.status === 401 || known?.code === "INVALID_PASSWORD") {
-        await record(email, "wrong", userAgent);
+        await note("wrong");
         return { result: "wrong" };
       }
       throw err;
@@ -114,7 +129,22 @@ export function signIn(
     input.email,
     headers,
     () => auth.api.signInEmail({ body: input, headers, returnHeaders: true }),
-    options.limited,
+    options,
+  );
+}
+
+/** The password asked again for an app (ADR 0013): checked against the signed-in person's own, with no new session. */
+export function confirmPassword(
+  email: string,
+  appKey: string,
+  password: string,
+  headers: Headers,
+): Promise<PasswordOutcome> {
+  return checkPassword(
+    email,
+    headers,
+    () => auth.api.verifyPassword({ body: { password }, headers, returnHeaders: true }),
+    { appKey },
   );
 }
 
@@ -141,10 +171,12 @@ export async function listSignIns(limit = 200): Promise<SignInEntry[]> {
       email: signInLog.email,
       result: signInLog.result,
       userAgent: signInLog.userAgent,
+      forApp: sql<string | null>`coalesce(${apps.name}, ${signInLog.appKey})`,
       at: signInLog.at,
     })
     .from(signInLog)
     .leftJoin(users, eq(users.id, signInLog.userId))
+    .leftJoin(apps, eq(apps.key, signInLog.appKey))
     .orderBy(desc(signInLog.at))
     .limit(limit);
   return rows.map((r) => ({ ...r, at: r.at.toISOString() }));

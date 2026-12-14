@@ -21,7 +21,7 @@ export default function SignInsPage() {
     <div className="space-y-5">
       <PageHead
         title="Sign-ins"
-        description="The last 200 times someone gave a password to the portal. Kept for 180 days."
+        description="The last 200 times someone gave a password to the portal, to sign in or again for an app. Kept for 180 days."
       />
       <FormError>{error}</FormError>
       {!entries && !error && <Loading />}
@@ -51,6 +51,11 @@ export default function SignInsPage() {
                     <Badge variant={RESULT[entry.result].bad ? "destructive" : "secondary"}>
                       {RESULT[entry.result].label}
                     </Badge>
+                    {entry.forApp && (
+                      <span className="ml-2 text-xs text-muted-foreground">
+                        again, for {entry.forApp}
+                      </span>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
                     {deviceName(entry.userAgent)}

@@ -30,10 +30,12 @@ const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 /**
  * Lets a request through only for a person with access to this app, and sets `c.get("person")`. Otherwise:
  *
- *   401 { error: "signed_out", signInUrl }    send the browser to `signInUrl` + "?return=" + this page's address
- *   403 { error: "no_access", portalUrl }     show "no access", with a link to the portal
- *   403 { error: "wrong_origin" }             a change sent by another site's page
- *   503 { error: "portal_unavailable" }       say so and try again; don't send people to sign in
+ *   401 { error: "signed_out", signInUrl }        send the browser to `signInUrl` + "?return=" + this page's address
+ *   403 { error: "no_access", portalUrl }         show "no access", with a link to the portal
+ *   403 { error: "confirm_needed", confirmUrl }   with `confirmAfterIdleMinutes` only: send the browser to
+ *                                                 `confirmUrl` + "?return=" + this page's address
+ *   403 { error: "wrong_origin" }                 a change sent by another site's page
+ *   503 { error: "portal_unavailable" }           say so and try again; don't send people to sign in
  *
  * Put it after the app's CORS middleware, so the browser can read these answers.
  */
@@ -53,6 +55,8 @@ export function portalAuth(options: PortalAuthOptions): MiddlewareHandler<Portal
     }
     if (result.status === "signed_out")
       return c.json({ error: "signed_out", signInUrl: `${client.webUrl}/sign-in` }, 401);
+    if (result.status === "confirm_needed")
+      return c.json({ error: "confirm_needed", confirmUrl: `${client.webUrl}/confirm` }, 403);
     if (result.status !== "ok")
       return c.json({ error: "no_access", portalUrl: client.webUrl }, 403);
 

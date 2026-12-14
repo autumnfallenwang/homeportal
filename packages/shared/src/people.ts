@@ -71,5 +71,7 @@ export interface SignInEntry {
   email: string;
   result: SignInResult;
   userAgent: string | null;
+  /** The app's name when the password was asked again for it (ADR 0013); null for a sign-in. */
+  forApp: string | null;
   at: string;
 }

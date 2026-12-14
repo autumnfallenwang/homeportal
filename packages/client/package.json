@@ -1,6 +1,6 @@
 {
   "name": "@homeportal/client",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The portal check every home app installs: who is this, and can they use this app?",
   "license": "UNLICENSED",
   "private": true,

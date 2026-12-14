@@ -4,6 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
 import { access, apps, users } from "../db/schema.js";
+import { stillConfirmed } from "./confirm.js";
 import { sha256 } from "./secrets.js";
 
 export interface CheckedPerson {
@@ -16,6 +17,8 @@ export type CheckResult =
   | { status: "ok"; person: CheckedPerson; role: string | null; appUrl: string }
   | { status: "no_access" }
   | { status: "signed_out" }
+  /** Signed in with access, but the app asks for the password again and it wasn't given recently (ADR 0013). */
+  | { status: "confirm_needed" }
   | { status: "unknown_app" };
 
 /**
@@ -33,10 +36,23 @@ export async function readSession(headers: Headers, refresh = false) {
   if (!session) return null;
   const [person] = await db.select().from(users).where(eq(users.id, session.user.id));
   if (person?.status !== "active") return null;
-  return { person, sessionId: session.session.id, setCookie: result.headers.getSetCookie() };
+  return {
+    person,
+    sessionId: session.session.id,
+    signedInAt: new Date(session.session.createdAt),
+    setCookie: result.headers.getSetCookie(),
+  };
 }
 
-export async function checkAccess(headers: Headers, appKey: string): Promise<CheckResult> {
+/**
+ * `confirmAfterIdleMinutes`: the app asks for the password again when it hasn't been used for this long (ADR 0013).
+ * Apps that don't send it are answered as before.
+ */
+export async function checkAccess(
+  headers: Headers,
+  appKey: string,
+  confirmAfterIdleMinutes?: number,
+): Promise<CheckResult> {
   const [app] = await db
     .select()
     .from(apps)
@@ -47,15 +63,14 @@ export async function checkAccess(headers: Headers, appKey: string): Promise<Che
   if (!session) return { status: "signed_out" };
   const { person } = session;
 
-  const [entry] = await db
-    .select({ role: access.role })
-    .from(access)
-    .where(and(eq(access.userId, person.id), eq(access.appKey, app.key)));
-  // A role the app doesn't offer counts as no access, never as some access.
-  const valid =
-    entry !== undefined &&
-    (app.roles.length === 0 ? entry.role === null : app.roles.includes(entry.role ?? ""));
-  if (!valid) return { status: "no_access" };
+  const entry = await accessTo(app, person.id);
+  if (!entry) return { status: "no_access" };
+
+  if (
+    confirmAfterIdleMinutes !== undefined &&
+    !(await stillConfirmed(session, app.key, confirmAfterIdleMinutes))
+  )
+    return { status: "confirm_needed" };
 
   return {
     status: "ok",
@@ -63,6 +78,27 @@ export async function checkAccess(headers: Headers, appKey: string): Promise<Che
     role: entry.role,
     appUrl: app.url,
   };
+}
+
+/** The person's access to this app, or null. A role the app doesn't offer counts as no access, never as some access. */
+async function accessTo(app: { key: string; roles: string[] }, personId: string) {
+  const [entry] = await db
+    .select({ role: access.role })
+    .from(access)
+    .where(and(eq(access.userId, personId), eq(access.appKey, app.key)));
+  const valid =
+    entry !== undefined &&
+    (app.roles.length === 0 ? entry.role === null : app.roles.includes(entry.role ?? ""));
+  return valid ? entry : null;
+}
+
+/** May this person open this app? For the password-again page, which only confirms for apps the person can open. */
+export async function canOpen(personId: string, appKey: string): Promise<boolean> {
+  const [app] = await db
+    .select()
+    .from(apps)
+    .where(and(eq(apps.key, appKey), eq(apps.kind, "app")));
+  return app !== undefined && (await accessTo(app, personId)) !== null;
 }
 
 export interface FamilyMember extends CheckedPerson {

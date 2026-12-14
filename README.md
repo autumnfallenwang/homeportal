@@ -23,7 +23,7 @@ it doesn't have today.
 Install the released package (it has no dependencies; Hono is needed only for the middleware):
 
 ```sh
-pnpm add https://github.com/autumnfallenwang/homeportal/releases/download/client-v0.1.0/homeportal-client-0.1.0.tgz
+pnpm add https://github.com/autumnfallenwang/homeportal/releases/download/client-v0.2.0/homeportal-client-0.2.0.tgz
 ```
 
 ```ts
@@ -37,6 +37,9 @@ app.get("/hello", (c) => c.json({ hello: c.get("person").name }));
 ```
 
 What it answers when someone can't come in is in [access-design.md](docs/access-design.md#what-apps-call).
+
+An app that should ask for the password again when it hasn't been used for a while (homeparentcontrol) passes
+`confirmAfterIdleMinutes: 15`, and calls `client.lock(cookie)` from its Lock button ([ADR 0013](docs/adr/0013-password-again-for-an-app.md)).
 
 A Next.js web app can call `createPortalClient({ app }).check(cookieHeader)` in its middleware, to send people to sign
 in before a page renders. For local development, run the portal with `deploy/compose.yaml` and register the app at its

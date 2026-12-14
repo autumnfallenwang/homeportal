@@ -128,7 +128,9 @@ export async function createAppSecret(key: string): Promise<string> {
  * Where to send someone after sign-in. Only a page of a registered app (the same scheme, host and port) comes back;
  * anything else is null, so a link can't use the portal to send people to another site.
  */
-export async function returnTarget(value: string): Promise<{ url: string; name: string } | null> {
+export async function returnTarget(
+  value: string,
+): Promise<{ url: string; name: string; key: string } | null> {
   let url: URL;
   try {
     url = new URL(value);
@@ -138,9 +140,9 @@ export async function returnTarget(value: string): Promise<{ url: string; name: 
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password)
     return null;
   const rows = await db
-    .select({ name: apps.name, url: apps.url })
+    .select({ key: apps.key, name: apps.name, url: apps.url })
     .from(apps)
     .where(eq(apps.kind, "app"));
   const app = rows.find((row) => new URL(row.url).origin === url.origin);
-  return app ? { url: url.href, name: app.name } : null;
+  return app ? { url: url.href, name: app.name, key: app.key } : null;
 }

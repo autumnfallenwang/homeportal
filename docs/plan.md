@@ -3,7 +3,7 @@
 What the first version of homeportal includes, the decisions still open, and the milestones to get there. Progress
 against this plan is logged in [progress.md](progress.md).
 
-**Updated:** 2026-12-10
+**Updated:** 2026-12-13
 
 ---
 
@@ -35,8 +35,8 @@ homejobboard isn't included: it isn't running.
 | D2 | How people get their first portal password | A one-time link the admin gives them. Nothing is copied from the apps. | decided: [ADR 0009](adr/0009-one-time-password-links.md) |
 | D3 | HTTPS on `arch.internal` | Needed before the family relies on the portal. Traefik can serve it; how to get certificates that every device trusts is the open part. Settle it before M7. | open |
 | D4 | How apps call the portal | Two calls inside the cluster, with a secret per app for the family list | decided: [ADR 0010](adr/0010-two-calls-inside-the-cluster.md) |
-| D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use. The apps hold no passwords, so the portal has to check it: a third call, to design in M11. | open until M11 |
-| D6 | Order of the apps | homenews, homestorm, homework, homeparentcontrol, homecal | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
+| D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use, with a Lock button. The app asks in its check; the portal keeps the time per session and app, and has the password page. Signing in counts. | decided: [ADR 0013](adr/0013-password-again-for-an-app.md) |
+| D6 | Order of the apps | homenews, homestorm, homeparentcontrol, homework, homecal. homeparentcontrol went before homework at the user's choice (2026-12-13). | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
 | D7 | Will others use homenews or homestorm? | homenews: its data stays shared, with access only (no roles); personal stars and notes can come later through its unused `user_id`. homestorm: access only (no roles); each person sees only their own meetings, a portal admin included; no sharing yet; a person's meetings are deleted 7 days after their access goes (homestorm's ADR 0022). | decided: homenews 2026-12-10, homestorm 2026-12-11 |
 | D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
@@ -110,5 +110,6 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep with its
   app secret.
 - [ ] M10: homework
-- [ ] M11: homeparentcontrol
+- [ ] M11: homeparentcontrol (moved before M10): the password again (D5) in the portal first, then parents through the
+  portal with the Macs' keys unchanged, then the Macs' keys checked by homeparentcontrol itself
 - [ ] M12: homecal and its iOS app

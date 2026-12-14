@@ -11,7 +11,7 @@ import { config } from "../config.js";
 import { withLogContext } from "../lib/logger.js";
 import { readSession } from "../services/check.js";
 
-export type Env = { Variables: { me: Me; req_id: string } };
+export type Env = { Variables: { me: Me; sessionId: string; req_id: string } };
 
 const SAFE = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -31,6 +31,7 @@ export const signedIn: MiddlewareHandler<Env> = async (c, next) => {
   if (!session) return c.json({ error: "Sign in first." }, 401);
   const { id, name, email, isAdmin } = session.person;
   c.set("me", { id, name, email, isAdmin });
+  c.set("sessionId", session.sessionId);
   for (const cookie of session.setCookie) c.header("set-cookie", cookie, { append: true });
   return withLogContext({ person_id: id }, next);
 };

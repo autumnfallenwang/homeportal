@@ -2,8 +2,8 @@
 
 How a person signs in, how an app knows who they are, and what the portal stores. The decisions behind this are ADRs
 [0003](adr/0003-portal-owns-people-access-and-roles.md), [0004](adr/0004-one-portal-session.md),
-[0005](adr/0005-access-per-app-closed-by-default.md) and [0007](adr/0007-one-shared-portal-check.md) to
-[0010](adr/0010-two-calls-inside-the-cluster.md).
+[0005](adr/0005-access-per-app-closed-by-default.md), [0007](adr/0007-one-shared-portal-check.md) to
+[0010](adr/0010-two-calls-inside-the-cluster.md), and [0013](adr/0013-password-again-for-an-app.md).
 
 ---
 
@@ -15,6 +15,8 @@ Open homework.arch.internal
       signed in, has access  → person and role → homework opens
       signed in, no access   → "no access" page with a link to the portal
       not signed in, expired → portal sign-in → back to homework
+      password not given recently, for an app that asks for it again
+                             → the portal's password page → back to the app
 ```
 
 Clicking an app on the portal's front page is the same: the app makes the same check.
@@ -61,7 +63,8 @@ a portal admin.
 | `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; active or paused, portal admin |
 | `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, a hash of its secret |
 | `access` | person and app | role, if the app has roles |
-| `sign_in_log` | password given to the portal | person, email as typed, time, result, browser; kept 180 days |
+| `sign_in_log` | password given to the portal | person, email as typed, time, result, browser, and the app if it was asked again for one; kept 180 days |
+| `confirmations` | session and app | when the password was last given for that app, or the app last used; empty after Lock. Goes with the session. |
 
 Argo CD and Grafana are also rows in `apps`, but the portal only shows their links.
 
@@ -74,6 +77,11 @@ install the shared package ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 |---|---|---|
 | **Check** | the person's portal cookie, and the app's key | person ID, name, email and role; or "not signed in"; or "no access" |
 | **Family list** | the app's own secret, since background jobs have no signed-in person | the people with access to that app |
+| **Lock** | the person's portal cookie, and the app's key | nothing: the app's next check asks for the password again |
+
+An app that asks for the password again ([ADR 0013](adr/0013-password-again-for-an-app.md)) sends, with each check, how
+many minutes it may go unused. The portal answers "password needed" when the password wasn't given, or the app used,
+within that time. Signing in counts as giving it.
 
 What an app's API answers when the check says no:
 
@@ -81,6 +89,7 @@ What an app's API answers when the check says no:
 |---|---|---|
 | 401 `signed_out`, with `signInUrl` | no session, or it expired | go to `signInUrl?return=<this page's address>` |
 | 403 `no_access`, with `portalUrl` | signed in, no access to this app | show "no access" with a link to the portal |
+| 403 `confirm_needed`, with `confirmUrl` | only for an app that asks for the password again | go to `confirmUrl?return=<this page's address>` |
 | 403 `wrong_origin` | a change sent from another site's page | nothing: its own pages never get this |
 | 503 `portal_unavailable` | the portal didn't answer | say so and try again, without going to sign-in |
 
@@ -94,6 +103,6 @@ What an app's API answers when the check says no:
   `arch.internal` page, so the cookie alone doesn't prove where a request came from.
 - **The portal's own API takes changes only from the portal's web address,** and its pages can't be shown in a frame.
 - **Password guessing is limited:** after 10 wrong passwords for one email within 15 minutes, sign-in for that email
-  waits. Someone could use this to keep another person from signing in for a while; a password link gets past it.
+  waits. A password asked again for an app counts toward the same limit, and is logged like a sign-in. Someone could use this to keep another person from signing in for a while; a password link gets past it.
 - **Password links work once and expire** after 72 hours. The token is after the `#`, so it never reaches a server log.
 - **A reset command,** run with `kubectl exec`, prints a password link. It's the way back in if the admin is locked out.

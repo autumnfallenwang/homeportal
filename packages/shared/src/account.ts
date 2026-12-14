@@ -1,5 +1,6 @@
 // Signing in, the first admin, and setting a password from a one-time link (ADR 0009).
 import { z } from "zod";
+import { AppKey } from "./apps.js";
 
 export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
@@ -43,3 +44,17 @@ export const ChangePasswordInput = z.object({
   newPassword: Password,
 });
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInput>;
+
+/** The password asked again for an app that wants it (ADR 0013). */
+export const ConfirmInput = z.object({
+  app: AppKey,
+  password: z.string().min(1).max(PASSWORD_MAX),
+});
+export type ConfirmInput = z.infer<typeof ConfirmInput>;
+
+/** Where sign-in or the password-again page leads back to: a page of a registered app. */
+export interface ReturnTarget {
+  url: string;
+  name: string;
+  key: string;
+}

@@ -4,12 +4,14 @@ import type {
   AccessEntry,
   AdminApp,
   ChangePasswordInput,
+  ConfirmInput,
   CreateAppInput,
   CreatePersonInput,
   HomeResponse,
   Me,
   PasswordLink,
   Person,
+  ReturnTarget,
   SetPasswordInput,
   SetupInput,
   SignInEntry,
@@ -62,7 +64,7 @@ export const api = {
   /** The page to go back to after sign-in, or null when it isn't one of our apps. */
   returnTarget: async (url: string) =>
     (
-      await get<{ target: { url: string; name: string } | null }>(
+      await get<{ target: ReturnTarget | null }>(
         `/public/return-target?url=${encodeURIComponent(url)}`,
       )
     ).target,
@@ -80,6 +82,8 @@ export const api = {
     }
   },
   changePassword: (input: ChangePasswordInput) => post("/me/password", input),
+  /** The password again, for an app that asks for it (ADR 0013). */
+  confirm: (input: ConfirmInput) => post("/confirm", input),
   home: () => get<HomeResponse>("/home"),
 
   people: () => get<Person[]>("/admin/people"),

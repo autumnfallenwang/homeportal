@@ -4,6 +4,17 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-13
+
+- **The password again (D5, [ADR 0013](adr/0013-password-again-for-an-app.md)),** the portal's part of moving
+  homeparentcontrol (M11), which goes before homework at the user's choice. An app passes `confirmAfterIdleMinutes` in
+  its check; the portal keeps, per session and app, when it was last used (`confirmations`, migration 0004), answers
+  `confirm_needed` after that long unused, and asks on its `/confirm` page. Signing in counts. Wrong passwords count
+  toward the same limit as sign-in and are logged "again, for <app>". `lock()` ends it at once. Released as
+  `client-v0.2.0`; apps that don't pass the option are answered as before. Tests: client 25, API 32 (5 new, which fail
+  when the idle rule is removed).
+- **homeparentcontrol backed up** before anything changed (`private/backups/` in its repo; it had no backup at all).
+
 ## 2026-12-11
 
 - **homestorm moved (M9).** Decided with the user (D7 for homestorm): access only, no roles; each person sees only

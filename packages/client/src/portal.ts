@@ -26,7 +26,9 @@ export interface FamilyMember extends PortalPerson {
 export type CheckResult =
   | { status: "ok"; person: PortalPerson; appOrigin: string }
   | { status: "no_access" }
-  | { status: "signed_out" };
+  | { status: "signed_out" }
+  /** Only with `confirmAfterIdleMinutes`: the password must be given again on the portal's page first. */
+  | { status: "confirm_needed" };
 
 /** The portal didn't answer, or not in a way we understand. Never a reason to let someone in. */
 export class PortalUnavailable extends Error {
@@ -47,6 +49,11 @@ export interface PortalClientOptions {
   secret?: string;
   /** How long a yes is remembered, at most 60 seconds (ADR 0004). A no is never remembered. */
   rememberMs?: number;
+  /**
+   * Ask for the password again when this app hasn't been used for this many minutes, on top of the portal's own
+   * sign-in (the portal's ADR 0013). Signing in counts as giving it. Unset: never asked again.
+   */
+  confirmAfterIdleMinutes?: number;
   timeoutMs?: number;
   /** For tests. */
   fetch?: typeof fetch;
@@ -57,6 +64,11 @@ export interface PortalClient {
   readonly webUrl: string;
   /** Who is behind this request's `Cookie` header, and may they use this app? Throws `PortalUnavailable`. */
   check(cookieHeader: string | null | undefined): Promise<CheckResult>;
+  /**
+   * With `confirmAfterIdleMinutes`: the next check for this session asks for the password again, at once. The
+   * remembered yes is forgotten too. Throws `PortalUnavailable`.
+   */
+  lock(cookieHeader: string | null | undefined): Promise<void>;
   /** Everyone with access to this app, for background jobs and pickers. Throws `PortalUnavailable`. */
   family(): Promise<FamilyMember[]>;
 }
@@ -84,7 +96,8 @@ function readCheck(body: unknown): CheckResult {
     role?: unknown;
     appUrl?: unknown;
   } | null;
-  if (b?.status === "signed_out" || b?.status === "no_access") return { status: b.status };
+  if (b?.status === "signed_out" || b?.status === "no_access" || b?.status === "confirm_needed")
+    return { status: b.status };
   const p = b?.person;
   if (
     b?.status === "ok" &&
@@ -115,9 +128,15 @@ export function createPortalClient(options: PortalClientOptions): PortalClient {
   const rememberMs = Math.min(options.rememberMs ?? MAX_REMEMBER_MS, MAX_REMEMBER_MS);
   const timeoutMs = options.timeoutMs ?? 5_000;
   const send = options.fetch ?? fetch;
+  const { confirmAfterIdleMinutes } = options;
 
   const remembered = new Map<string, { until: number; result: CheckResult }>();
   const asking = new Map<string, Promise<CheckResult>>();
+  /** Counts locks, so a yes asked for before a lock isn't remembered after it. */
+  let locks = 0;
+
+  /** Keyed by a hash, so sessions don't sit in the app's memory as they are. */
+  const keyOf = (cookie: string) => createHash("sha256").update(cookie).digest("base64");
 
   async function call(path: string, init: RequestInit): Promise<unknown> {
     let res: Response;
@@ -140,14 +159,15 @@ export function createPortalClient(options: PortalClientOptions): PortalClient {
   async function ask(cookie: string, key: string): Promise<CheckResult> {
     // Counted from before the question, so an answer is never older than rememberMs.
     const until = Date.now() + rememberMs;
+    const locksBefore = locks;
     const result = readCheck(
       await call("/internal/check", {
         method: "POST",
         headers: { "content-type": "application/json", cookie },
-        body: JSON.stringify({ app }),
+        body: JSON.stringify({ app, confirmAfterIdleMinutes }),
       }),
     );
-    if (result.status === "ok" && rememberMs > 0) {
+    if (result.status === "ok" && rememberMs > 0 && locks === locksBefore) {
       // A Map keeps insertion order, so the first key is the oldest.
       const oldest = remembered.keys().next().value;
       if (remembered.size >= MAX_REMEMBERED && oldest !== undefined) remembered.delete(oldest);
@@ -163,8 +183,7 @@ export function createPortalClient(options: PortalClientOptions): PortalClient {
     async check(cookieHeader) {
       const cookie = portalCookie(cookieHeader);
       if (!cookie) return { status: "signed_out" };
-      // Keyed by a hash, so sessions don't sit in the app's memory as they are.
-      const key = createHash("sha256").update(cookie).digest("base64");
+      const key = keyOf(cookie);
       const known = remembered.get(key);
       if (known && known.until > Date.now()) return known.result;
       remembered.delete(key);
@@ -174,6 +193,18 @@ export function createPortalClient(options: PortalClientOptions): PortalClient {
       const question = ask(cookie, key).finally(() => asking.delete(key));
       asking.set(key, question);
       return question;
+    },
+
+    async lock(cookieHeader) {
+      const cookie = portalCookie(cookieHeader);
+      if (!cookie) return;
+      locks++;
+      remembered.delete(keyOf(cookie));
+      await call("/internal/lock", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie },
+        body: JSON.stringify({ app }),
+      });
     },
 
     async family() {

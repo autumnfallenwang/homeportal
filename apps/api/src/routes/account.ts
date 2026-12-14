@@ -2,6 +2,7 @@
 
 import {
   ChangePasswordInput,
+  ConfirmInput,
   PasswordLinkToken,
   SetPasswordInput,
   SetupInput,
@@ -17,9 +18,12 @@ import { readBody } from "../lib/input.js";
 import { log } from "../lib/logger.js";
 import type { Env } from "../middleware/session.js";
 import { homeFor, returnTarget } from "../services/apps.js";
+import { canOpen } from "../services/check.js";
+import { confirmFor } from "../services/confirm.js";
 import { findPasswordLink, insertPerson, Refused } from "../services/people.js";
 import {
   changePassword,
+  confirmPassword,
   type PasswordOutcome,
   signIn,
   WINDOW_MINUTES,
@@ -118,4 +122,14 @@ export const accountRoutes = new Hono<Env>()
     return answer(c, outcome, "That isn't your current password.");
   })
 
-  .get("/home", async (c) => c.json(await homeFor(c.get("me"))));
+  .get("/home", async (c) => c.json(await homeFor(c.get("me"))))
+
+  // The password asked again for an app (ADR 0013), only for an app this person can open.
+  .post("/confirm", async (c) => {
+    const { app, password } = await readBody(c, ConfirmInput);
+    const me = c.get("me");
+    if (!(await canOpen(me.id, app))) throw new Refused("You can't open this app.", 403);
+    const outcome = await confirmPassword(me.email, app, password, c.req.raw.headers);
+    if (outcome.result === "ok") await confirmFor(c.get("sessionId"), app);
+    return answer(c, outcome, "That isn't your password.");
+  });

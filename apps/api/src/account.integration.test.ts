@@ -229,6 +229,7 @@ describe.skipIf(!hasTestDb)("account (integration)", () => {
         ).json()) as { target: unknown }
       ).target;
     expect(await target("http://homework.arch.internal/week?d=1#top")).toEqual({
+      key: "homework",
       url: "http://homework.arch.internal/week?d=1#top",
       name: "Homework",
     });

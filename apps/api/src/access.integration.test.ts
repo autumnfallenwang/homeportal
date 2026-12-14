@@ -6,8 +6,8 @@ import { Hono } from "hono";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { closeDb, db } from "./db/index.js";
-import { access, sessions } from "./db/schema.js";
-import { addPerson, type browser, hasTestDb, resetDb, withAdmin } from "./test/db.js";
+import { access, confirmations, sessions } from "./db/schema.js";
+import { addPerson, type browser, hasTestDb, KID_PASSWORD, resetDb, withAdmin } from "./test/db.js";
 
 type Browser = ReturnType<typeof browser>;
 
@@ -266,5 +266,114 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
       ["Sam", "ok"],
       ["Alex", "ok"],
     ]);
+  });
+
+  describe("asking for the password again (ADR 0013)", () => {
+    const strict = createPortalClient({
+      app: "homework",
+      apiUrl: "http://portal",
+      fetch: toPortal,
+      rememberMs: 0,
+      confirmAfterIdleMinutes: 15,
+    });
+    const asks = (who: Browser) =>
+      new Hono<PortalEnv>()
+        .use(portalAuth({ app: "homework", client: strict }))
+        .get("/", (c) => c.json(c.get("person")))
+        .request("/", { headers: { cookie: who.cookie() } });
+    const idleFor = (minutes: number) =>
+      db.update(confirmations).set({ lastUsedAt: sql`now() - make_interval(mins => ${minutes})` });
+    const signedInAgo = (minutes: number) =>
+      db.update(sessions).set({ createdAt: sql`now() - make_interval(mins => ${minutes})` });
+
+    it("counts signing in as giving it, then asks after 15 minutes unused", async () => {
+      const sam = await addPerson(app, admin, SAM);
+      expect((await asks(sam.browser)).status).toBe(200);
+      await idleFor(14);
+      expect((await asks(sam.browser)).status).toBe(200);
+      // Using it moved the clock on.
+      await signedInAgo(60);
+      expect((await asks(sam.browser)).status).toBe(200);
+      await idleFor(16);
+      const res = await asks(sam.browser);
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({
+        error: "confirm_needed",
+        confirmUrl: "http://homeportal.arch.internal/confirm",
+      });
+      // An app that doesn't ask is answered as before.
+      expect((await open("homework", sam.browser)).status).toBe(200);
+    });
+
+    it("asks a session signed in long ago that hasn't given it for this app", async () => {
+      const sam = await addPerson(app, admin, SAM);
+      await signedInAgo(16);
+      expect((await asks(sam.browser)).status).toBe(403);
+    });
+
+    it("opens again with the right password, never a wrong one, and logs both for the app", async () => {
+      const sam = await addPerson(app, admin, SAM);
+      await signedInAgo(60);
+      const confirm = (password: string, key = "homework") =>
+        sam.browser.post("/api/confirm", { app: key, password });
+      expect((await confirm("not it")).status).toBe(400);
+      expect((await asks(sam.browser)).status).toBe(403);
+      expect((await confirm(KID_PASSWORD)).status).toBe(200);
+      expect((await asks(sam.browser)).status).toBe(200);
+      // Only for an app the person can open, and only from the portal's own page.
+      expect((await confirm(KID_PASSWORD, "homenews")).status).toBe(403);
+      const elsewhere = await app.request("/api/confirm", {
+        method: "POST",
+        headers: {
+          cookie: sam.browser.cookie(),
+          origin: "http://homework.arch.internal",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ app: "homework", password: KID_PASSWORD }),
+      });
+      expect(elsewhere.status).toBe(403);
+
+      const list = (await (await admin.get("/api/admin/sign-ins")).json()) as Array<{
+        personName: string;
+        result: string;
+        forApp: string | null;
+      }>;
+      expect(list.slice(0, 3).map((e) => [e.personName, e.result, e.forApp])).toEqual([
+        ["Sam", "ok", "Homework"],
+        ["Sam", "wrong", "Homework"],
+        ["Sam", "ok", null],
+      ]);
+    });
+
+    it("counts wrong passwords toward the same limit as signing in", async () => {
+      const sam = await addPerson(app, admin, SAM);
+      for (let i = 0; i < 10; i++)
+        await sam.browser.post("/api/confirm", { app: "homework", password: "guess" });
+      const res = await sam.browser.post("/api/confirm", {
+        app: "homework",
+        password: KID_PASSWORD,
+      });
+      expect(res.status).toBe(429);
+    });
+
+    it("Lock asks again at once, even right after signing in, and signing out clears it", async () => {
+      const sam = await addPerson(app, admin, SAM);
+      expect((await asks(sam.browser)).status).toBe(200);
+      await strict.lock(sam.browser.cookie());
+      expect((await asks(sam.browser)).status).toBe(403);
+      expect(
+        (await sam.browser.post("/api/confirm", { app: "homework", password: KID_PASSWORD }))
+          .status,
+      ).toBe(200);
+      expect((await asks(sam.browser)).status).toBe(200);
+      // Locking an app that isn't registered, or when signed out, does nothing.
+      await createPortalClient({
+        app: "homejobboard",
+        apiUrl: "http://portal",
+        fetch: toPortal,
+      }).lock(sam.browser.cookie());
+      await sam.browser.post("/api/sign-out");
+      expect(await db.select().from(confirmations)).toHaveLength(0);
+    });
   });
 });

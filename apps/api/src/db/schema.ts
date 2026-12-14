@@ -135,6 +135,27 @@ export const access = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.appKey] }), index("access_app").on(t.appKey)],
 );
 
+/**
+ * For apps that ask for the password again (ADR 0013): when this session last gave it for this app, or last used the
+ * app after giving it. A session that has no row counts from its sign-in. Signing out deletes the session, and these
+ * rows with it.
+ */
+export const confirmations = pgTable(
+  "confirmations",
+  {
+    sessionId: uuid()
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    appKey: text()
+      .notNull()
+      .references(() => apps.key, { onDelete: "cascade" }),
+    /** Moved on by every check while the app is in use. Null: locked from the app, so the next check asks. */
+    lastUsedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.sessionId, t.appKey] })],
+);
+
 /** Every sign-in attempt. Also what limits password guessing (services/sign-in.ts). */
 export const signInLog = pgTable(
   "sign_in_log",
@@ -145,6 +166,8 @@ export const signInLog = pgTable(
     email: text().notNull(),
     result: text().$type<SignInResult>().notNull(),
     userAgent: text(),
+    /** Set when the password was asked again for an app (ADR 0013), not given to sign in. */
+    appKey: text(),
     at: createdAt(),
   },
   (t) => [

@@ -181,6 +181,61 @@ describe("what is remembered", () => {
   });
 });
 
+describe("asking for the password again", () => {
+  it("says so in the check, and answers 403 confirm_needed with the portal's page", async () => {
+    const p = portal({ body: { status: "confirm_needed" } });
+    const res = await app(p.fetch, { confirmAfterIdleMinutes: 15 }).request("/me", as());
+    expect(p.calls[0]?.init.body).toBe('{"app":"homework","confirmAfterIdleMinutes":15}');
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({
+      error: "confirm_needed",
+      confirmUrl: "http://homeportal.arch.internal/confirm",
+    });
+  });
+
+  it("lock forgets the remembered yes and tells the portal, with the session's cookie", async () => {
+    const p = portal({ body: OK }, { body: { ok: true } }, { body: { status: "confirm_needed" } });
+    const client = createPortalClient({
+      app: "homework",
+      apiUrl: "http://portal",
+      fetch: p.fetch,
+      confirmAfterIdleMinutes: 15,
+    });
+    expect((await client.check(COOKIE)).status).toBe("ok");
+    await client.lock(`theme=dark; ${COOKIE}`);
+    expect(p.calls[1]?.url).toBe("http://portal/internal/lock");
+    expect(new Headers(p.calls[1]?.init.headers).get("cookie")).toBe(COOKIE);
+    expect(p.calls[1]?.init.body).toBe('{"app":"homework"}');
+    expect((await client.check(COOKIE)).status).toBe("confirm_needed");
+    expect(p.calls).toHaveLength(3);
+  });
+
+  it("a yes asked for before a lock isn't remembered after it", async () => {
+    let answer: (value: Response) => void = () => {};
+    const calls: string[] = [];
+    const fake = (async (url: string) => {
+      calls.push(url);
+      if (url.endsWith("/lock")) return Response.json({ ok: true });
+      if (calls.length === 1) return new Promise<Response>((resolve) => (answer = resolve));
+      return Response.json({ status: "confirm_needed" });
+    }) as unknown as typeof fetch;
+    const client = createPortalClient({ app: "homework", apiUrl: "http://portal", fetch: fake });
+    const before = client.check(COOKIE);
+    await client.lock(COOKIE);
+    answer(Response.json(OK));
+    expect((await before).status).toBe("ok");
+    expect((await client.check(COOKIE)).status).toBe("confirm_needed");
+  });
+
+  it("lock without the portal's cookie does nothing", async () => {
+    const p = portal({ body: { ok: true } });
+    await createPortalClient({ app: "homework", apiUrl: "http://portal", fetch: p.fetch }).lock(
+      "theme=dark",
+    );
+    expect(p.calls).toHaveLength(0);
+  });
+});
+
 describe("family", () => {
   it("sends the app's secret, and needs one", async () => {
     const p = portal({ body: { people: [{ id: "p1" }] } });

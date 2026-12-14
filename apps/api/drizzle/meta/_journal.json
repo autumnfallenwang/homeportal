@@ -29,6 +29,13 @@
       "when": 1797031242832,
       "tag": "0003_drop_uses_portal",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797208974085,
+      "tag": "0004_password_again",
+      "breakpoints": true
     }
   ]
 }
