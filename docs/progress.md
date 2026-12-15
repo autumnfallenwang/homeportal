@@ -6,6 +6,22 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **Signing out reaches Argo CD and Grafana, both ways** ([ADR 0015](adr/0015-signing-out-reaches-argo-cd-and-grafana.md),
+  `07958d7`; arch-infra `db1740f`). Found by the user right after D12 went live: a portal sign-out left both apps
+  signed in, and Grafana's own sign-out was undone by its auto-login. Neither app supports back- or front-channel
+  logout, so each app sign-in is now tied to the portal session (`oidc_sign_ins`, migration 7). Argo CD asks
+  `userinfo` at most a minute apart and Grafana renews one-minute access tokens with a refresh token; both are refused
+  once the session has ended. Signing out of either app goes to the new end-session endpoint and signs out of the
+  portal. 17 tests in the OIDC suite; 11 of 12 mutations fail them, and the one that survives is redundant with the
+  signature check. End to end against Argo CD 3.4.1 (a throwaway minikube with arch-infra's `install.yaml`) and
+  Grafana 11.1.5:
+  - signing out of the portal ended Grafana in 32 s and Argo CD in 45 s;
+  - signing out of Grafana signed out the portal, and Argo CD ended in 60 s;
+  - signing out of Argo CD signed out the portal, and Grafana ended in 44 s.
+
+  Live: the client settings were added to `OIDC_CLIENTS` without printing it; Argo CD's config was applied by hand and
+  it restarted itself; Grafana synced and restarted.
+
 - **Argo CD and Grafana sign in through the portal** (D12, [ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md),
   `f5c4d01`; arch-infra `3fcebf6`). A small OpenID Connect provider at `/api/oidc`, for portal admins only; Argo CD asks
   for the password again after 15 minutes (the `/confirm` page of ADR 0013). `@better-auth/oauth-provider` was read
