@@ -38,7 +38,7 @@ homejobboard isn't included: it isn't running.
 | D5 | Asking for the password again in homeparentcontrol | Once when opening it, then not again for 15 minutes of use, with a Lock button. The app asks in its check; the portal keeps the time per session and app, and has the password page. Signing in counts. | decided: [ADR 0013](adr/0013-password-again-for-an-app.md) |
 | D6 | Order of the apps | homenews, homestorm, homeparentcontrol, homework, homecal. homeparentcontrol went before homework at the user's choice (2026-12-13). | decided: [ADR 0011](adr/0011-homenews-moves-first.md) |
 | D7 | Will others use homenews or homestorm? | homenews: its data stays shared, with access only (no roles); personal stars and notes can come later through its unused `user_id`. homestorm: access only (no roles); each person sees only their own meetings, a portal admin included; no sharing yet; a person's meetings are deleted 7 days after their access goes (homestorm's ADR 0022). | decided: homenews 2026-12-10, homestorm 2026-12-11 |
-| D8 | How the homecal iOS app signs in | It signs in to the portal and keeps a token, which homecal checks the same way as the cookie. Settle it before M12. | open until M12 |
+| D8 | How the homecal iOS app signs in | Not needed: the iOS app isn't in use, so homecal dropped its token sign-in with Better Auth. If it comes back, it signs in to the portal. | decided 2026-12-15 (user) |
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
 | D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
 | D11 | Marking which apps have moved | Removed: the "Uses the portal's sign-in" switch only changed two labels (the front page's "Separate from this sign-in" and Admin → Apps' "Not moved yet"), and every app is moving. Migration 0003 drops the column. | decided 2026-12-11 |
@@ -114,4 +114,6 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [ ] M11: homeparentcontrol (moved before M10), 🔄: the password again (D5) in the portal ✅, parents through the
   portal with the Macs' keys unchanged ✅ (2026-12-13), then the Macs' keys checked by homeparentcontrol itself, after a
   day of agreement
-- [ ] M12: homecal and its iOS app
+- [ ] M12: homecal, 🔄: members through the portal, the family synced from its list (homecal keeps every member row and
+  event), the machines' `hc_` keys checked by homecal itself ✅ (2026-12-15), then the cleanup release. The iOS app is
+  out of scope (D8).

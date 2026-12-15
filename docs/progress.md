@@ -4,6 +4,25 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-15
+
+- **homecal's family in the portal** (by the portal's own code in its API pod, at the user's request): two members who
+  never sign in were added with Calendar as member and no password, with the emails homecal had for them; another
+  member was given Calendar as member; the admin's Calendar role became admin.
+- **homecal's app secret** made the same way, straight into homecal's gitignored `cluster-secrets.env`. The first one
+  was shown on screen by a wrong redirect, before it was installed anywhere; it was replaced at once, and only the
+  second exists. Installed in `homecal-secrets`; the family list answered 200 from the homecal pod.
+- **homecal backed up** first (`private/backups/` in its repo; it has no backup job).
+- **homecal, deploy 1 (M12):** members through the portal (homecal Phase 27, `e898e45`). Its member rows stay, because
+  deleting one deletes its events: `personId` links a row to its portal person and `active` hides someone the portal
+  no longer lists (no reminders, nothing deleted). Most members never open the calendar, so a family sync reads the
+  family list at boot and every five minutes and links by email. The wall display's and the speaker's `hc_` keys are
+  checked by homecal itself with the code homeparentcontrol's tally proved, so Better Auth is gone; no device needed a
+  new key. The iOS app isn't in use (D8). Tried first on a restored copy of the live database against the portal from
+  its tree. Live: 18 migrations, the sync linked all four members at boot with the portal's roles, the speaker's syncs
+  and the wall display's refresh both 200 through the new pod, signed out is the portal's 401, the open `/register`
+  gone.
+
 ## 2026-12-14
 
 - **homework backed up** before anything changed (`private/backups/` in its repo; it has no backup job).

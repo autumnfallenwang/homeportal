@@ -100,8 +100,20 @@ Moving in two deploys from 2026-12-13 (homeparentcontrol `2846d85`, then a secon
 
 ### homecal
 
-- The Family tab keeps color and reminder settings, with a link to the portal for everything else.
-- Service accounts, speakers, the wall display and their `hc_` keys stay. They use the same Better Auth code as people do
-  today, so that part can't simply be deleted.
-- Deleting a user today also deletes the events they own. Removing access in the portal must not delete the user row.
-- The iOS app has its own sign-in and keeps a token. It has to change at the same time.
+Moving from 2026-12-15 (homecal `e898e45`, then a cleanup release). See homecal's Phase 27 in its design plan.
+
+- **Every member row stays**: deleting a homecal user deletes their events, assignments and routines. `personId` links
+  a row to its portal person; `active` false hides someone the portal no longer lists or has paused (no reminders,
+  digests or alerts), and they come back as they were.
+- **Most members never open the calendar** but are on its events, so linking can't wait for a first visit: a family
+  sync reads the family list (homecal's app secret) at boot and every five minutes, links by email, adds anyone new,
+  and keeps names, emails and roles in step. A failed read changes nothing. Members who don't sign in are portal people
+  with Calendar access and no password.
+- **The machines keep their `hc_` keys** (the wall display, a speaker, other apps' service accounts), checked by homecal
+  itself with homeparentcontrol's proven code, so Better Auth went entirely. Both devices retry on their own if
+  refused, so there was no side-by-side day as for the Macs.
+- The Family tab keeps colors and reminder delivery, with the portal's details read-only and a link to it. Service
+  accounts and their keys stay homecal's.
+- The iOS app isn't in use, so its token sign-in went with Better Auth (D8).
+- **A page with data hooks must mount them after the session is known**: when the check waits out a portal outage,
+  hooks that fired at mount have already failed, and nothing reruns them.
