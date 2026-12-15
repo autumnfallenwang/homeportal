@@ -6,6 +6,16 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **Signing out of Argo CD and Grafana at once** ([ADR 0016](adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md),
+  `876e4f1`). The user asked for instant rather than within a minute. Neither app takes OIDC front- or back-channel
+  logout (nor does their latest code), so the portal calls each app's own sign-out address (`logoutUri`) from the
+  browser. It does so when you sign out of the portal, and from a short page when signing out of one app signs the
+  portal out; every home address is one site, so the browser sends the app its cookie. The one-minute check of ADR 0015
+  stays for every other way a session ends. 20 tests in the OIDC suite and 3 for the web helper; 11 of 11 mutations
+  caught. End to end against Argo CD 3.4.1 and Grafana 11.1.5, each at its own name on an unlisted domain like
+  `.internal`: signing out of any of the three ended the others within 0.3 s. Live: the two addresses were added to
+  `OIDC_CLIENTS` without printing it; no arch-infra change.
+
 - **Signing out reaches Argo CD and Grafana, both ways** ([ADR 0015](adr/0015-signing-out-reaches-argo-cd-and-grafana.md),
   `07958d7`; arch-infra `db1740f`). Found by the user right after D12 went live: a portal sign-out left both apps
   signed in, and Grafana's own sign-out was undone by its auto-login. Neither app supports back- or front-channel
