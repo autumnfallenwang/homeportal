@@ -4,6 +4,18 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ---
 
+## 2026-12-14
+
+- **homework backed up** before anything changed (`private/backups/` in its repo; it has no backup job).
+- **homework, deploy 1 (M10):** everyone through the portal (homework's ADR 0018, `8bf0c29`). homework keeps its
+  `users` rows as the table of people, with the portal ID added, so its history kept its row IDs; a login from before
+  links on its person's first visit by email and role. A parent picks who each child is from the family list, with
+  homework's app secret (made by the user, installed without printing; the family list answered 200 from inside the
+  cluster). Its credentials key, which had been derived from `BETTER_AUTH_SECRET`, kept its value as
+  `CREDENTIALS_SECRET`: the first boot opened both stored passwords. Tried first on a restored copy of the live
+  database against the portal from its tree. Live: 12 migrations, Synced and Healthy, every route the portal's 401
+  when signed out, CORS only homework's address. The old tables stay one release; a cleanup release drops them.
+
 ## 2026-12-13
 
 - **The password again (D5, [ADR 0013](adr/0013-password-again-for-an-app.md)),** the portal's part of moving

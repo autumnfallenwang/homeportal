@@ -109,7 +109,8 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [x] M8: homenews, 2026-12-10: every page and API route but `/health` needs a portal session with News access.
 - [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep with its
   app secret.
-- [ ] M10: homework
+- [ ] M10: homework, 🔄: everyone through the portal, the history kept on homework's own rows, a parent picks who each
+  child is ✅ (2026-12-14), then the cleanup release
 - [ ] M11: homeparentcontrol (moved before M10), 🔄: the password again (D5) in the portal ✅, parents through the
   portal with the Macs' keys unchanged ✅ (2026-12-13), then the Macs' keys checked by homeparentcontrol itself, after a
   day of agreement

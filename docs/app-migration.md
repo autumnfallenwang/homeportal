@@ -65,12 +65,19 @@ Moved 2026-12-11 (homestorm `1c1d8d8`, then `85c3858`). See homestorm's ADR 0022
 
 ### homework
 
-- The portal says "child"; homework must know which student. `users.child_id` stays in the member table, and a parent
-  links each kid once.
-- A database rule (`users_child_role_has_child`) ties the role to the link. The role leaves the table, so the API has to
-  refuse a child who has no linked profile.
-- A child's name follows the student profile today. It will come from the portal.
-- The portal replaces the invite and reset links.
+Moving from 2026-12-14 (homework `8bf0c29`, then a cleanup release). See homework's ADR 0018.
+
+- **The rows stay.** The history's `created_by` and `actor_id` point at `users` rows, so `users` became the table of
+  people (the portal ID added) rather than the history moving to portal IDs. A login from before links on its
+  person's first visit when the email and the role both match.
+- **Who each child is** is homework's: a parent picks, in Settings → Children, from the people the portal gives
+  homework as an active child. That needs the family list, so homework has an app secret. A child nobody has linked
+  sees "ask a parent" and reaches only `/api/me`. Losing access deletes nothing; deleting a profile unlinks.
+- The child's name is the portal's now, not the student profile's.
+- **`BETTER_AUTH_SECRET` was also a credentials key:** homework derives the key for its stored TeacherEase and SMTP
+  passwords from it. It became `CREDENTIALS_SECRET` with the same value, and a copy is now kept off the cluster.
+- Adding a child to the portal before the release, with the same email as their homework login, made the move need
+  nothing from them but the new password.
 
 ### homeparentcontrol
 
