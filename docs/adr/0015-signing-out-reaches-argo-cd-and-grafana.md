@@ -1,6 +1,6 @@
 # 0015 — Signing out reaches Argo CD and Grafana
 
-- **Status:** accepted
+- **Status:** accepted; made instant in the browser by [0016](0016-signing-out-of-argo-cd-and-grafana-at-once.md)
 - **Date:** 2026-12-15
 - **Deciders:** the user
 

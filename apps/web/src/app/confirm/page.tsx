@@ -6,6 +6,7 @@ import { Entrance, entranceCard } from "@/components/entrance";
 import { Field, FormError, Loading, SubmitButton } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { api, messageOf } from "@/lib/api";
+import { signOut as signOutEverywhere } from "@/lib/sign-out";
 
 type State =
   | { mode: "loading" }
@@ -80,7 +81,7 @@ export default function ConfirmPage() {
   }
 
   async function signOut() {
-    await api.signOut().catch(() => {});
+    await signOutEverywhere();
     window.location.replace(`/sign-in?return=${encodeURIComponent(target.url)}`);
   }
 

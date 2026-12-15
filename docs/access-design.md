@@ -70,6 +70,7 @@ a portal admin.
 Argo CD and Grafana are also rows in `apps`, but the portal only shows their links. They sign in to the portal with
 OpenID Connect, for portal admins only ([ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md)). Signing out of
 the portal ends them within a minute, and signing out of either signs out of the portal ([ADR 0015](adr/0015-signing-out-reaches-argo-cd-and-grafana.md)).
+In the browser it is at once: the portal calls their own sign-out addresses from it ([ADR 0016](adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md)).
 
 ## What apps call
 

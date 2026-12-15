@@ -8,8 +8,10 @@
 //   POST /token          authorization_code; refresh_token for a client that gets one (Grafana)
 //   GET  /userinfo       (and POST) only while the sign-in is on: its portal session is still there (ADR 0015)
 //   GET  /end-session    signing out of an app signs out of the portal too, when its ID token proves the sign-in
-//                        came from this browser's portal session
+//                        came from this browser's portal session; then a short page signs this browser out of the
+//                        other apps signed in to from that session (ADR 0016)
 
+import { randomBytes } from "node:crypto";
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { auth } from "../auth.js";
@@ -21,6 +23,7 @@ import {
   accessToken,
   accessTokenSeconds,
   admittedPerson,
+  appSignOuts,
   authenticateClient,
   claimsOf,
   discovery,
@@ -39,6 +42,46 @@ function withParams(base: string, params: Record<string, string | undefined>): s
   const url = new URL(base);
   for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, v);
   return url.href;
+}
+
+/** JSON inside a <script>: nothing in it can close the element. */
+const scriptJson = (value: unknown) => JSON.stringify(value).replace(/</g, "\\u003c");
+
+/** Text for an HTML attribute. */
+const attr = (value: string) =>
+  value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/**
+ * "Signing out…": calls each app's own sign-out address from this browser (no-cors, with its cookies, which the app
+ * reads because every home address is on the same site), waits for them or three seconds, then goes on to `done`.
+ * The addresses come from the portal's configuration, never from the request.
+ */
+function signOutPage(c: Context, urls: string[], done: string) {
+  const nonce = randomBytes(16).toString("base64");
+  const origins = [...new Set(urls.map((u) => new URL(u).origin))].join(" ");
+  c.header(
+    "content-security-policy",
+    `default-src 'none'; script-src 'nonce-${nonce}'; connect-src ${origins}; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+  );
+  c.header("referrer-policy", "no-referrer");
+  return c.html(`<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signing out</title>
+<p style="font-family: system-ui, sans-serif; margin: 2rem">Signing out…</p>
+<script nonce="${nonce}">
+const urls = ${scriptJson(urls)};
+const done = ${scriptJson(done)};
+const calls = urls.map((url) =>
+  fetch(url, { mode: "no-cors", credentials: "include", cache: "no-store" }).catch(() => {}),
+);
+const wait = new Promise((resolve) => setTimeout(resolve, 3000));
+Promise.race([Promise.allSettled(calls), wait]).then(() => location.replace(done));
+</script>
+<noscript><p style="font-family: system-ui, sans-serif; margin: 2rem"><a href="${attr(done)}">Continue</a></p></noscript>
+</html>
+`);
 }
 
 const tokenError = (c: Context, error: string, description: string, status: 400 | 401 = 400) =>
@@ -263,11 +306,13 @@ export const oidcRoutes = new Hono()
       );
       return c.redirect(`${config.webUrl}/`);
     }
+    // The other apps signed in to from this session, read before signing out takes the sign-ins with it.
+    const others = await appSignOuts(p, session.sessionId, proven.clientId);
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true });
     for (const cookie of headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
     log.info(
       { event: "oidc.signed_out", client: proven.clientId, person_id: session.person.id },
       "signed out of the portal from an app",
     );
-    return c.redirect(done);
+    return others.length ? signOutPage(c, others, done) : c.redirect(done);
   });

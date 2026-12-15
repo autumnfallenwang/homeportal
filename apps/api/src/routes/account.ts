@@ -20,7 +20,7 @@ import type { Env } from "../middleware/session.js";
 import { homeFor, returnTarget } from "../services/apps.js";
 import { canOpen } from "../services/check.js";
 import { confirmFor } from "../services/confirm.js";
-import { isOidcApp } from "../services/oidc.js";
+import { appSignOuts, isOidcApp, oidcProvider } from "../services/oidc.js";
 import { findPasswordLink, insertPerson, Refused } from "../services/people.js";
 import {
   changePassword,
@@ -109,10 +109,14 @@ export const accountRoutes = new Hono<Env>()
     return answer(c, outcome, WRONG_SIGN_IN);
   })
 
+  // Also answers which apps signed in to from this session to sign out of: the page calls their own sign-out
+  // addresses from the browser, so they end now rather than within a minute (ADR 0016).
   .post("/sign-out", async (c) => {
+    const p = await oidcProvider();
+    const appSignOutUrls = p ? await appSignOuts(p, c.get("sessionId")) : [];
     const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true });
     for (const cookie of headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
-    return c.json({ ok: true });
+    return c.json({ ok: true, appSignOuts: appSignOutUrls });
   })
 
   .get("/me", (c) => c.json(c.get("me")))

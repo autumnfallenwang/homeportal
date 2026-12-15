@@ -30,6 +30,7 @@ const ARGO = {
   confirmAfterIdleMinutes: 15,
   idTokenMinutes: 120,
   postLogoutRedirectUris: ["http://argocd.test"],
+  logoutUri: "http://argocd.test/auth/logout",
 };
 const GRAFANA = {
   id: "grafana",
@@ -40,6 +41,7 @@ const GRAFANA = {
   accessTokenMinutes: 1,
   refreshTokens: true,
   postLogoutRedirectUris: ["http://grafana.test/login"],
+  logoutUri: "http://grafana.test/logout",
 };
 type Client = typeof ARGO | typeof GRAFANA;
 interface Tokens {
@@ -465,7 +467,7 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     expect((await userinfo(argo.access_token)).status).toBe(401);
   });
 
-  it("★ signing out of an app signs out of the portal, back to the app's registered address", async () => {
+  it("★ signing out of an app signs out of the portal, then this browser out of the other app (ADR 0016)", async () => {
     const grafana = await signInTo(admin, GRAFANA);
     const argo = await signInTo(admin, ARGO);
 
@@ -474,20 +476,90 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
       post_logout_redirect_uri: "http://argocd.test",
       state: "bye",
     });
-    expect(res.status).toBe(302);
-    expect(location(res).href).toBe("http://argocd.test/?state=bye");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/html");
     expect(res.headers.getSetCookie().join("\n")).toMatch(/max-age=0/i);
     expect((await admin.get("/api/me")).status).toBe(401);
     expect(await db.select().from(sessions)).toHaveLength(0);
-    // And with it, the other app.
+    // The other app: its renewals stop now, and the page signs this browser out of it at once.
     expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(400);
+    const page = await res.text();
+    expect(page).toContain('const urls = ["http://grafana.test/logout"];');
+    expect(page).not.toContain("http://argocd.test/auth/logout");
+    expect(page).toContain('const done = "http://argocd.test/?state=bye";');
+    const csp = res.headers.get("content-security-policy") ?? "";
+    const nonce = /script-src 'nonce-([^']+)'/.exec(csp)?.[1];
+    expect(nonce).toBeTruthy();
+    expect(page).toContain(`<script nonce="${nonce}">`);
+    expect(csp).toContain("connect-src http://grafana.test;");
+    expect(csp).toContain("default-src 'none'");
 
     // Already signed out: straight back.
     const again = await endSession(admin, {
       id_token_hint: grafana.id_token,
       post_logout_redirect_uri: "http://grafana.test/login",
     });
+    expect(again.status).toBe(302);
     expect(location(again).href).toBe("http://grafana.test/login");
+  });
+
+  it("signing out of the only app signed in to goes straight back to it", async () => {
+    const argo = await signInTo(admin, ARGO);
+    const res = await endSession(admin, {
+      id_token_hint: argo.id_token,
+      post_logout_redirect_uri: "http://argocd.test",
+      state: "bye",
+    });
+    expect(res.status).toBe(302);
+    expect(location(res).href).toBe("http://argocd.test/?state=bye");
+    expect((await admin.get("/api/me")).status).toBe(401);
+  });
+
+  it("★ the signing-out page can't be turned into a script or a link elsewhere", async () => {
+    // Even a configured address that would close the script stays inside it.
+    configureOidcForTests([
+      ARGO,
+      { ...GRAFANA, logoutUri: "http://grafana.test/logout?x=</script><script>alert(2)</script>" },
+    ]);
+    await signInTo(admin, GRAFANA);
+    const argo = await signInTo(admin, ARGO);
+    const res = await endSession(admin, {
+      id_token_hint: argo.id_token,
+      post_logout_redirect_uri: "http://argocd.test",
+      state: '"></a></script><script>alert(1)</script>\u2028',
+    });
+    const page = await res.text();
+    expect(page.match(/<script/g)).toHaveLength(1);
+    expect(page).not.toContain("alert(1)</script>");
+    expect(page).not.toContain("alert(2)</script>");
+    const done = /const done = (".*");/.exec(page)?.[1] ?? "";
+    expect(new URL(JSON.parse(done) as string).origin).toBe("http://argocd.test");
+  });
+
+  it("★ the portal's sign-out names the apps signed in to from that session, to sign out of too", async () => {
+    await signInTo(admin, GRAFANA);
+    await signInTo(admin, GRAFANA);
+    await signInTo(admin, ARGO);
+    const other = browser(app);
+    expect((await other.post("/api/public/sign-in", ADMIN)).status).toBe(200);
+
+    // Another browser of the same person signed in to nothing: it names none of the first one's.
+    expect(await (await other.post("/api/sign-out")).json()).toEqual({ ok: true, appSignOuts: [] });
+    const res = await admin.post("/api/sign-out");
+    expect(await res.json()).toEqual({
+      ok: true,
+      appSignOuts: ["http://argocd.test/auth/logout", "http://grafana.test/logout"],
+    });
+
+    // An app without a sign-out address isn't named.
+    configureOidcForTests([ARGO, { ...GRAFANA, logoutUri: undefined }]);
+    const third = browser(app);
+    expect((await third.post("/api/public/sign-in", ADMIN)).status).toBe(200);
+    await signInTo(third, GRAFANA);
+    await signInTo(third, ARGO);
+    expect(
+      ((await (await third.post("/api/sign-out")).json()) as { appSignOuts: string[] }).appSignOuts,
+    ).toEqual(["http://argocd.test/auth/logout"]);
   });
 
   it("★ end-session never redirects to an unregistered address", async () => {

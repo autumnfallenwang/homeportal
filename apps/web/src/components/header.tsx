@@ -12,8 +12,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { api } from "@/lib/api";
 import { initials } from "@/lib/format";
+import { signOut as signOutEverywhere } from "@/lib/sign-out";
 
 export function Header() {
   const me = useMe();
@@ -21,7 +21,7 @@ export function Header() {
   async function signOut() {
     // A full load, so nothing of this person stays in the page. If the API didn't answer, the session is still
     // there and the front page shows it.
-    await api.signOut().catch(() => {});
+    await signOutEverywhere();
     window.location.assign("/");
   }
 

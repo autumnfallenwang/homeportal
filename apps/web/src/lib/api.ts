@@ -60,7 +60,8 @@ export const api = {
   setupState: () => get<{ needsAdmin: boolean }>("/public/setup-state"),
   setup: (input: SetupInput) => post("/public/setup", input),
   signIn: (input: SignInInput) => post("/public/sign-in", input),
-  signOut: () => post("/sign-out"),
+  /** `appSignOuts`: the own sign-out addresses of the apps to sign out of too (lib/sign-out.ts). */
+  signOut: () => post<{ ok: true; appSignOuts?: string[] }>("/sign-out"),
   /** The page to go back to after sign-in, or null when it isn't one of our apps. */
   returnTarget: async (url: string) =>
     (

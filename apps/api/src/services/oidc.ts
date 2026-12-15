@@ -5,7 +5,9 @@
 //   - ID tokens and access tokens signed RS256 with the portal's key, published at the JWKS endpoint;
 //   - only a portal admin gets a code; an app can ask for the password again (the portal's /confirm page);
 //   - each app sign-in belongs to the portal session it came from (ADR 0015): signing out of the portal ends it, and
-//     signing out of the app can sign out of the portal (end_session_endpoint).
+//     signing out of the app can sign out of the portal (end_session_endpoint);
+//   - signing out in a browser also calls, from that browser, the own sign-out address of each app signed in to from
+//     its portal session, so they end at once (ADR 0016). The minute of ADR 0015 stays for every other way a session ends.
 //
 // The clients and the key come from the environment (OIDC_CLIENTS, OIDC_SIGNING_KEY, both in the cluster Secret).
 // Without them the provider is off and its endpoints answer 404.
@@ -54,6 +56,11 @@ export const OidcClient = z.object({
   refreshTokens: z.boolean().default(false),
   /** Exact `post_logout_redirect_uri` values for the end-session endpoint. */
   postLogoutRedirectUris: z.array(z.url()).default([]),
+  /**
+   * The app's own sign-out address (Argo CD `/auth/logout`, Grafana `/logout`). Signing out in a browser calls it from
+   * that browser, which sends the app its cookie: the app ends its session at once (ADR 0016).
+   */
+  logoutUri: z.url().optional(),
 });
 export type OidcClient = z.infer<typeof OidcClient>;
 
@@ -334,6 +341,26 @@ export async function liveSignIn(
   if (!person) return null;
   await db.update(oidcSignIns).set({ lastUsedAt: new Date() }).where(eq(oidcSignIns.id, row.id));
   return { signIn: row, person };
+}
+
+/**
+ * The own sign-out addresses of the apps signed in to from this portal session, but `except` (the app already
+ * signing out). Read before the session is deleted: its sign-ins go with it.
+ */
+export async function appSignOuts(
+  p: Provider,
+  sessionId: string,
+  except?: string,
+): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ clientId: oidcSignIns.clientId })
+    .from(oidcSignIns)
+    .where(eq(oidcSignIns.sessionId, sessionId));
+  return rows
+    .filter((r) => r.clientId !== except)
+    .map((r) => p.clients.get(r.clientId)?.logoutUri)
+    .filter((uri): uri is string => uri !== undefined)
+    .sort();
 }
 
 /** The sign-in an ID token names (`sid`), if it is one of ours and belongs to this portal session. */
