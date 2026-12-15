@@ -16,12 +16,14 @@ against this plan is logged in [progress.md](progress.md).
 - **Access:** which apps each person can open and as what role, set one by one ([ADR 0012](adr/0012-no-family-role.md)).
 - **Front page:** the apps the signed-in person can open.
 - **For the apps:** the access check and the family list.
-- **Argo CD and Grafana:** links that only the admin sees, with their current logins.
+- **Argo CD and Grafana:** links that only the admin sees. The portal signs admins in to both with OpenID Connect
+  ([ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md)); their own logins stay as the way in when the
+  portal is down.
 - **Operations:** a nightly database backup and a command to reset the admin's password.
 
 ### Out (later)
 
-Passkeys, single sign-on for Argo CD and Grafana, llmgw and mcpgw status cards (admin only, read inside the cluster).
+Passkeys, llmgw and mcpgw status cards (admin only, read inside the cluster).
 
 homejobboard isn't included: it isn't running.
 
@@ -42,6 +44,7 @@ homejobboard isn't included: it isn't running.
 | D9 | How apps install the shared check package | A versioned `.tgz` from a GitHub release (`client-v*`). The repo is public, so apps need no token. | decided 2026-12-10 |
 | D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
 | D11 | Marking which apps have moved | Removed: the "Uses the portal's sign-in" switch only changed two labels (the front page's "Separate from this sign-in" and Admin → Apps' "Not moved yet"), and every app is moving. Migration 0003 drops the column. | decided 2026-12-11 |
+| D12 | Argo CD and Grafana sign in through the portal | A small OpenID Connect provider in the portal, for portal admins only; Argo CD asks for the password again after 15 minutes; both keep their local admin; HTTPS later (D3). | decided 2026-12-15 (user): [ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md) |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).

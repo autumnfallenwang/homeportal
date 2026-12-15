@@ -50,6 +50,21 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secrets.name }}
                   key: BETTER_AUTH_SECRET
+            # OpenID Connect for Argo CD and Grafana (ADR 0014): the apps it signs
+            # in to, with their secrets, and the key its tokens are signed with
+            # (base64 of the PEM). Optional: without them the provider is off.
+            - name: OIDC_CLIENTS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: OIDC_CLIENTS
+                  optional: true
+            - name: OIDC_SIGNING_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.name }}
+                  key: OIDC_SIGNING_KEY
+                  optional: true
             # This API's own public URL — Better Auth's baseURL.
             - name: BETTER_AUTH_URL
               value: "http://{{ .Values.api.ingress.host }}"

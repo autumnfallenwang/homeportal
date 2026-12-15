@@ -176,3 +176,26 @@ export const signInLog = pgTable(
     check("sign_in_log_result", sql`${t.result} in ('ok', 'wrong', 'paused', 'limited')`),
   ],
 );
+
+/**
+ * One-time sign-in codes for the apps that sign in with OpenID Connect (ADR 0014): Argo CD and Grafana. Only the
+ * SHA-256 of a code is kept; a code works once, for a minute. Gone with the session or the person.
+ */
+export const oidcCodes = pgTable("oidc_codes", {
+  codeHash: text().primaryKey(),
+  clientId: text().notNull(),
+  userId: uuid()
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sessionId: uuid()
+    .notNull()
+    .references(() => sessions.id, { onDelete: "cascade" }),
+  redirectUri: text().notNull(),
+  scope: text().notNull(),
+  nonce: text(),
+  codeChallenge: text(),
+  authTime: timestamp({ withTimezone: true }).notNull(),
+  expiresAt: timestamp({ withTimezone: true }).notNull(),
+  usedAt: timestamp({ withTimezone: true }),
+  createdAt: createdAt(),
+});

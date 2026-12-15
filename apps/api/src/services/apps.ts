@@ -11,6 +11,7 @@ import { and, asc, eq } from "drizzle-orm";
 import type { z } from "zod";
 import { db } from "../db/index.js";
 import { access, apps } from "../db/schema.js";
+import { oidcProvider } from "./oidc.js";
 import { isUniqueViolation, Refused } from "./people.js";
 import { randomToken, sha256 } from "./secrets.js";
 
@@ -139,6 +140,16 @@ export async function returnTarget(
   }
   if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password)
     return null;
+  // A sign-in request from an app that signs in with OpenID Connect (ADR 0014): back to it, if the app and the
+  // address are registered.
+  const p = await oidcProvider();
+  if (p && url.href.startsWith(`${p.issuer}/authorize?`)) {
+    const client = p.clients.get(url.searchParams.get("client_id") ?? "");
+    const redirect = url.searchParams.get("redirect_uri") ?? "";
+    return client?.redirectUris.includes(redirect)
+      ? { url: url.href, name: client.name, key: client.app }
+      : null;
+  }
   const rows = await db
     .select({ key: apps.key, name: apps.name, url: apps.url })
     .from(apps)

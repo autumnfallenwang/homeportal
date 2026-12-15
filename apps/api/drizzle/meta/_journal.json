@@ -36,6 +36,13 @@
       "when": 1797208974085,
       "tag": "0004_password_again",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797309814022,
+      "tag": "0005_oidc_codes",
+      "breakpoints": true
     }
   ]
 }

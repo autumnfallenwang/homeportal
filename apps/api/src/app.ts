@@ -8,6 +8,7 @@ import { type Env, ownOriginOnly, signedIn } from "./middleware/session.js";
 import { accountRoutes } from "./routes/account.js";
 import { adminRoutes } from "./routes/admin.js";
 import { internalRoutes } from "./routes/internal.js";
+import { oidcRoutes } from "./routes/oidc.js";
 import { Refused } from "./services/people.js";
 
 export function createApp() {
@@ -35,6 +36,10 @@ export function createApp() {
   app.use("*", bodyLimit({ maxSize: 64 * 1024 }));
 
   app.route("/internal", internalRoutes);
+
+  // OpenID Connect for Argo CD and Grafana (ADR 0014). Before the /api middleware below: the apps' servers call it,
+  // and the browser reaches authorize from their sites.
+  app.route("/api/oidc", oidcRoutes);
 
   app.use("/api/*", cors({ origin: config.webUrl, credentials: true }));
   app.use("/api/*", ownOriginOnly);

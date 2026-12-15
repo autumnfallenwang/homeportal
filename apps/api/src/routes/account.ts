@@ -20,6 +20,7 @@ import type { Env } from "../middleware/session.js";
 import { homeFor, returnTarget } from "../services/apps.js";
 import { canOpen } from "../services/check.js";
 import { confirmFor } from "../services/confirm.js";
+import { isOidcApp } from "../services/oidc.js";
 import { findPasswordLink, insertPerson, Refused } from "../services/people.js";
 import {
   changePassword,
@@ -128,7 +129,9 @@ export const accountRoutes = new Hono<Env>()
   .post("/confirm", async (c) => {
     const { app, password } = await readBody(c, ConfirmInput);
     const me = c.get("me");
-    if (!(await canOpen(me.id, app))) throw new Refused("You can't open this app.", 403);
+    // An app that signs in with OpenID Connect (ADR 0014) is a portal admin's.
+    const allowed = (await canOpen(me.id, app)) || (me.isAdmin && (await isOidcApp(app)));
+    if (!allowed) throw new Refused("You can't open this app.", 403);
     const outcome = await confirmPassword(me.email, app, password, c.req.raw.headers);
     if (outcome.result === "ok") await confirmFor(c.get("sessionId"), app);
     return answer(c, outcome, "That isn't your password.");
