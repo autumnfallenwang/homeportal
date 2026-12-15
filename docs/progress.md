@@ -6,6 +6,17 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **Argo CD and Grafana sign in through the portal** (D12, [ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md),
+  `f5c4d01`; arch-infra `3fcebf6`). A small OpenID Connect provider at `/api/oidc`, for portal admins only; Argo CD asks
+  for the password again after 15 minutes (the `/confirm` page of ADR 0013). `@better-auth/oauth-provider` was read
+  first and set aside: its post-login hook isn't told which app is asking, and it would have needed a consent page,
+  five tables and a Better Auth upgrade. Tests of every rule (11 new, mutations fail them). End to end before any live
+  change: Grafana 11.1.5 against the portal from its tree (an admin straight in as Admin, a member refused, signed out
+  → the portal's sign-in → back to the same Grafana page), and `openid-client` registered as Argo CD (strict ID token
+  checks, userinfo, and the password-again round). Live: the signing key and both client secrets made and installed
+  without printing; migration 6; Argo CD loaded the provider over plain HTTP and starts its flow at the portal; Grafana
+  goes there by itself with PKCE. Both apps' local admin logins kept.
+
 - **homecal's family in the portal** (by the portal's own code in its API pod, at the user's request): two members who
   never sign in were added with Calendar as member and no password, with the emails homecal had for them; another
   member was given Calendar as member; the admin's Calendar role became admin.
