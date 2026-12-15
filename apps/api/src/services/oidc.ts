@@ -3,7 +3,9 @@
 //
 //   - the authorization code flow, for registered clients with a secret (PKCE S256 when the client sends it);
 //   - ID tokens and access tokens signed RS256 with the portal's key, published at the JWKS endpoint;
-//   - only a portal admin gets a code; an app can ask for the password again (the portal's /confirm page).
+//   - only a portal admin gets a code; an app can ask for the password again (the portal's /confirm page);
+//   - each app sign-in belongs to the portal session it came from (ADR 0015): signing out of the portal ends it, and
+//     signing out of the app can sign out of the portal (end_session_endpoint).
 //
 // The clients and the key come from the environment (OIDC_CLIENTS, OIDC_SIGNING_KEY, both in the cluster Secret).
 // Without them the provider is off and its endpoints answer 404.
@@ -12,6 +14,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import {
   calculateJwkThumbprint,
+  compactVerify,
   exportJWK,
   exportPKCS8,
   generateKeyPair,
@@ -24,7 +27,7 @@ import {
 import { z } from "zod";
 import { config } from "../config.js";
 import { db } from "../db/index.js";
-import { oidcCodes, users } from "../db/schema.js";
+import { oidcCodes, oidcSignIns, sessions, users } from "../db/schema.js";
 import { log } from "../lib/logger.js";
 
 export const OidcClient = z.object({
@@ -42,6 +45,15 @@ export const OidcClient = z.object({
   confirmAfterIdleMinutes: z.number().int().min(1).max(1440).optional(),
   /** How long its ID tokens last. Argo CD keeps you signed in for as long as its ID token is valid. */
   idTokenMinutes: z.number().int().min(5).max(1440).default(60),
+  /**
+   * How long its access tokens last; unset: as long as its ID tokens. Argo CD calls userinfo with one for as long as
+   * its sign-in lasts; Grafana renews a short one with its refresh token, which is how it learns of a sign-out.
+   */
+  accessTokenMinutes: z.number().int().min(1).max(1440).optional(),
+  /** Give it a refresh token, good for as long as the portal session it came from. */
+  refreshTokens: z.boolean().default(false),
+  /** Exact `post_logout_redirect_uri` values for the end-session endpoint. */
+  postLogoutRedirectUris: z.array(z.url()).default([]),
 });
 export type OidcClient = z.infer<typeof OidcClient>;
 
@@ -49,7 +61,6 @@ export type OidcClient = z.infer<typeof OidcClient>;
 export const ADMIN_GROUP = "portal-admin";
 
 const CODE_SECONDS = 60;
-const ACCESS_TOKEN_SECONDS = 3600;
 const ALG = "RS256";
 
 type PrivateKey = Awaited<ReturnType<typeof importPKCS8>>;
@@ -130,6 +141,8 @@ export function configureOidcForTests(clients: unknown[] | null, keyPem?: string
   provider = clients ? load(JSON.stringify(clients), keyPem) : Promise.resolve(null);
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const sha256 = (value: string) => createHash("sha256").update(value).digest();
 const sha256Url = (value: string) => createHash("sha256").update(value).digest("base64url");
 
@@ -209,7 +222,13 @@ export async function redeemCode(
   client: OidcClient,
   redirectUri: string | undefined,
   codeVerifier: string | undefined,
-): Promise<{ userId: string; scope: string; nonce: string | null; authTime: Date } | null> {
+): Promise<{
+  userId: string;
+  sessionId: string;
+  scope: string;
+  nonce: string | null;
+  authTime: Date;
+} | null> {
   const [row] = await db
     .update(oidcCodes)
     .set({ usedAt: new Date() })
@@ -226,7 +245,105 @@ export async function redeemCode(
   if (row.codeChallenge !== null) {
     if (!codeVerifier || !sameSecret(sha256Url(codeVerifier), row.codeChallenge)) return null;
   }
-  return { userId: row.userId, scope: row.scope, nonce: row.nonce, authTime: row.authTime };
+  return {
+    userId: row.userId,
+    sessionId: row.sessionId,
+    scope: row.scope,
+    nonce: row.nonce,
+    authTime: row.authTime,
+  };
+}
+
+/** A sign-in to an app: the tokens' `sid`. */
+export interface SignIn {
+  id: string;
+  clientId: string;
+  userId: string;
+  scope: string;
+  authTime: Date;
+}
+
+/**
+ * The sign-in for a redeemed code, and its refresh token when the client gets one (only its hash is kept). Null when
+ * the portal session ended in the meantime.
+ */
+export async function startSignIn(
+  client: OidcClient,
+  grant: { userId: string; sessionId: string; scope: string; authTime: Date },
+): Promise<{ signIn: SignIn; refreshToken: string | undefined } | null> {
+  if (!(await sessionLive(grant.sessionId, grant.userId))) return null;
+  const refreshToken = client.refreshTokens ? randomBytes(32).toString("base64url") : undefined;
+  try {
+    const [row] = await db
+      .insert(oidcSignIns)
+      .values({
+        clientId: client.id,
+        userId: grant.userId,
+        sessionId: grant.sessionId,
+        scope: grant.scope,
+        authTime: grant.authTime,
+        refreshTokenHash: refreshToken ? sha256Url(refreshToken) : null,
+        lastUsedAt: new Date(),
+      })
+      .returning();
+    return row ? { signIn: row, refreshToken } : null;
+  } catch (err) {
+    // The session was deleted (signed out) between the check and the insert.
+    if ((err as { cause?: { code?: string } }).cause?.code === "23503") return null;
+    throw err;
+  }
+}
+
+/** Is this portal session still there and unexpired, and this person's? */
+async function sessionLive(sessionId: string, userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: sessions.id })
+    .from(sessions)
+    .where(
+      and(
+        eq(sessions.id, sessionId),
+        eq(sessions.userId, userId),
+        gt(sessions.expiresAt, new Date()),
+      ),
+    );
+  return Boolean(row);
+}
+
+/**
+ * The person behind a sign-in that is still on: its portal session is there and unexpired, and the person is still
+ * let in. `by` finds it by its id (`sid`, for userinfo) or by its refresh token; either way only for its own client.
+ */
+export async function liveSignIn(
+  clientId: string,
+  by: { sid: string } | { refreshToken: string },
+): Promise<{ signIn: SignIn; person: Person } | null> {
+  if ("sid" in by && !UUID.test(by.sid)) return null;
+  const [row] = await db
+    .select()
+    .from(oidcSignIns)
+    .where(
+      and(
+        eq(oidcSignIns.clientId, clientId),
+        "sid" in by
+          ? eq(oidcSignIns.id, by.sid)
+          : eq(oidcSignIns.refreshTokenHash, sha256Url(by.refreshToken)),
+      ),
+    );
+  if (!row || !(await sessionLive(row.sessionId, row.userId))) return null;
+  const person = await admittedPerson(row.userId);
+  if (!person) return null;
+  await db.update(oidcSignIns).set({ lastUsedAt: new Date() }).where(eq(oidcSignIns.id, row.id));
+  return { signIn: row, person };
+}
+
+/** The sign-in an ID token names (`sid`), if it is one of ours and belongs to this portal session. */
+export async function signInOfSession(sid: string, sessionId: string): Promise<SignIn | null> {
+  if (!UUID.test(sid)) return null;
+  const [row] = await db
+    .select()
+    .from(oidcSignIns)
+    .where(and(eq(oidcSignIns.id, sid), eq(oidcSignIns.sessionId, sessionId)));
+  return row ?? null;
 }
 
 /** A person these apps let in, by id: active and a portal admin. */
@@ -254,46 +371,91 @@ export async function idToken(
   p: Provider,
   client: OidcClient,
   person: Person,
-  grant: { nonce: string | null; authTime: Date },
+  signIn: SignIn,
+  nonce?: string | null,
 ): Promise<string> {
+  // A jti: Argo CD revokes an ID token by it when you sign out of Argo CD.
   return new SignJWT({
     ...claimsOf(person),
-    auth_time: Math.floor(grant.authTime.getTime() / 1000),
-    ...(grant.nonce ? { nonce: grant.nonce } : {}),
+    auth_time: Math.floor(signIn.authTime.getTime() / 1000),
+    sid: signIn.id,
+    ...(nonce ? { nonce } : {}),
   })
     .setProtectedHeader({ alg: ALG, kid: p.publicJwk.kid, typ: "JWT" })
     .setIssuer(p.issuer)
     .setAudience(client.id)
     .setSubject(person.id)
+    .setJti(randomBytes(16).toString("base64url"))
     .setIssuedAt()
     .setExpirationTime(now() + client.idTokenMinutes * 60)
     .sign(p.key);
 }
 
-export async function accessToken(p: Provider, client: OidcClient, person: Person, scope: string) {
-  return new SignJWT({ scope, client_id: client.id })
+export const accessTokenSeconds = (client: OidcClient) =>
+  (client.accessTokenMinutes ?? client.idTokenMinutes) * 60;
+
+export async function accessToken(p: Provider, client: OidcClient, signIn: SignIn) {
+  return new SignJWT({ scope: signIn.scope, client_id: client.id, sid: signIn.id })
     .setProtectedHeader({ alg: ALG, kid: p.publicJwk.kid, typ: "at+jwt" })
     .setIssuer(p.issuer)
     .setAudience(`${p.issuer}/userinfo`)
-    .setSubject(person.id)
+    .setSubject(signIn.userId)
     .setJti(randomBytes(16).toString("base64url"))
     .setIssuedAt()
-    .setExpirationTime(now() + ACCESS_TOKEN_SECONDS)
+    .setExpirationTime(now() + accessTokenSeconds(client))
     .sign(p.key);
 }
 
-export const ACCESS_TOKEN_LIFETIME = ACCESS_TOKEN_SECONDS;
-
-/** The person behind an access token from this provider (never an ID token), or null. */
-export async function personFromAccessToken(p: Provider, token: string): Promise<Person | null> {
+/**
+ * The person behind an access token from this provider (never an ID token), and when the token ends — or null, also
+ * when its sign-in is over: the portal session it came from has ended, or the person isn't let in any more.
+ */
+export async function personFromAccessToken(
+  p: Provider,
+  token: string,
+): Promise<{ person: Person; exp: number } | null> {
+  let payload: Record<string, unknown>;
   try {
-    const { payload } = await jwtVerify(token, p.publicKey, {
+    ({ payload } = await jwtVerify(token, p.publicKey, {
       issuer: p.issuer,
       audience: `${p.issuer}/userinfo`,
       typ: "at+jwt",
       algorithms: [ALG],
+    }));
+  } catch {
+    return null;
+  }
+  const { sid, client_id: clientId, sub, exp } = payload;
+  if (typeof sid !== "string" || typeof clientId !== "string" || typeof exp !== "number")
+    return null;
+  const live = await liveSignIn(clientId, { sid });
+  if (!live || live.person.id !== sub) {
+    log.info(
+      { event: "oidc.sign_in_over", client: clientId, via: "userinfo" },
+      "an app asked about a sign-in that has ended",
+    );
+    return null;
+  }
+  return { person: live.person, exp };
+}
+
+/**
+ * An `id_token_hint` for the end-session endpoint: one of our ID tokens, for one of our clients. Its signature is
+ * checked but not its expiry (OpenID Connect RP-Initiated Logout 1.0, section 2).
+ */
+export async function readIdTokenHint(
+  p: Provider,
+  hint: string,
+): Promise<{ client: OidcClient; sid: string } | null> {
+  try {
+    const { payload, protectedHeader } = await compactVerify(hint, p.publicKey, {
+      algorithms: [ALG],
     });
-    return payload.sub ? await admittedPerson(payload.sub) : null;
+    if (protectedHeader.typ !== "JWT") return null;
+    const claims = JSON.parse(new TextDecoder().decode(payload)) as Record<string, unknown>;
+    const client = typeof claims.aud === "string" ? p.clients.get(claims.aud) : undefined;
+    if (claims.iss !== p.issuer || !client || typeof claims.sid !== "string") return null;
+    return { client, sid: claims.sid };
   } catch {
     return null;
   }
@@ -306,9 +468,10 @@ export function discovery(p: Provider) {
     authorization_endpoint: `${p.issuer}/authorize`,
     token_endpoint: `${p.issuer}/token`,
     userinfo_endpoint: `${p.issuer}/userinfo`,
+    end_session_endpoint: `${p.issuer}/end-session`,
     jwks_uri: `${p.issuer}/jwks`,
     response_types_supported: ["code"],
-    grant_types_supported: ["authorization_code"],
+    grant_types_supported: ["authorization_code", "refresh_token"],
     subject_types_supported: ["public"],
     id_token_signing_alg_values_supported: [ALG],
     token_endpoint_auth_methods_supported: ["client_secret_basic", "client_secret_post"],
@@ -322,6 +485,7 @@ export function discovery(p: Provider) {
       "groups",
       "auth_time",
       "nonce",
+      "sid",
     ],
     authorization_response_iss_parameter_supported: true,
   };

@@ -65,9 +65,11 @@ a portal admin.
 | `access` | person and app | role, if the app has roles |
 | `sign_in_log` | password given to the portal | person, email as typed, time, result, browser, and the app if it was asked again for one; kept 180 days |
 | `confirmations` | session and app | when the password was last given for that app, or the app last used; empty after Lock. Goes with the session. |
+| `oidc_sign_ins` | sign-in to Argo CD or Grafana | the app, person and portal session, a hash of Grafana's refresh token. Goes with the session, which ends the app's sign-in. |
 
 Argo CD and Grafana are also rows in `apps`, but the portal only shows their links. They sign in to the portal with
-OpenID Connect, for portal admins only ([ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md)).
+OpenID Connect, for portal admins only ([ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md)). Signing out of
+the portal ends them within a minute, and signing out of either signs out of the portal ([ADR 0015](adr/0015-signing-out-reaches-argo-cd-and-grafana.md)).
 
 ## What apps call
 

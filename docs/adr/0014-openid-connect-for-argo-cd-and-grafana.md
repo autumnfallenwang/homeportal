@@ -1,6 +1,6 @@
 # 0014 — The portal signs admins in to Argo CD and Grafana with OpenID Connect
 
-- **Status:** accepted
+- **Status:** accepted; signing out added by [0015](0015-signing-out-reaches-argo-cd-and-grafana.md)
 - **Date:** 2026-12-15
 - **Deciders:** the user
 
@@ -23,7 +23,7 @@ All for two fixed apps.
 two apps use:
 
 - Discovery, JWKS, `authorize`, `token` (authorization code only, `client_secret_basic` or `client_secret_post`),
-  `userinfo`. No refresh tokens, no dynamic registration, no implicit flow.
+  `userinfo`. No refresh tokens (Grafana gets them since ADR 0015), no dynamic registration, no implicit flow.
 - **Clients are configuration**: `OIDC_CLIENTS` (JSON, with their secrets) and the signing key `OIDC_SIGNING_KEY`
   (RSA, base64 of the PEM), both in the cluster Secret. Without them the provider is off and answers 404.
 - **Redirect addresses match exactly**; an unknown client or address is an error page, never a redirect.
@@ -40,7 +40,7 @@ two apps use:
 - **The password again** for a client with `confirmAfterIdleMinutes` (Argo CD, 15): the portal's `/confirm` page, the
   same rule and table as ADR 0013, kept under the client's app (`argocd`). Only an admin can confirm for it.
 - **Lifetimes**: Argo CD keeps you signed in as long as its ID token lasts: 2 hours. Grafana's lasts an hour; Grafana
-  then keeps its own session.
+  then keeps its own session. (ADR 0015: both now end within a minute of signing out of the portal.)
 
 Argo CD maps the `portal-admin` group to `role:admin`; Grafana maps it to `Admin` and refuses everyone else
 (`role_attribute_strict`). Both keep their local admin login.

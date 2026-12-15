@@ -1,20 +1,22 @@
-// The portal's OpenID Connect provider (ADR 0014) against Postgres: what Argo CD and Grafana do, step by step.
+// The portal's OpenID Connect provider (ADRs 0014, 0015) against Postgres: what Argo CD and Grafana do, step by step.
 import { createHash, randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import {
   createLocalJWKSet,
+  decodeJwt,
   decodeProtectedHeader,
   exportPKCS8,
   generateKeyPair,
   jwtVerify,
+  SignJWT,
 } from "jose";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { closeDb, db } from "./db/index.js";
-import { apps, oidcCodes, sessions, users } from "./db/schema.js";
+import { apps, oidcCodes, oidcSignIns, sessions, users } from "./db/schema.js";
 import { configureOidcForTests } from "./services/oidc.js";
-import { ADMIN, addPerson, type browser, hasTestDb, resetDb, withAdmin } from "./test/db.js";
+import { ADMIN, addPerson, browser, hasTestDb, resetDb, withAdmin } from "./test/db.js";
 
 type Browser = ReturnType<typeof browser>;
 
@@ -27,6 +29,7 @@ const ARGO = {
   app: "argocd",
   confirmAfterIdleMinutes: 15,
   idTokenMinutes: 120,
+  postLogoutRedirectUris: ["http://argocd.test"],
 };
 const GRAFANA = {
   id: "grafana",
@@ -34,7 +37,17 @@ const GRAFANA = {
   secret: randomBytes(24).toString("base64url"),
   redirectUris: ["http://grafana.test/login/generic_oauth"],
   app: "grafana",
+  accessTokenMinutes: 1,
+  refreshTokens: true,
+  postLogoutRedirectUris: ["http://grafana.test/login"],
 };
+type Client = typeof ARGO | typeof GRAFANA;
+interface Tokens {
+  access_token: string;
+  id_token: string;
+  refresh_token?: string;
+  expires_in: number;
+}
 
 describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
   const app = createApp();
@@ -48,12 +61,15 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     configureOidcForTests([ARGO, GRAFANA]);
     admin = await withAdmin(app);
   });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
   afterAll(async () => {
     configureOidcForTests(null);
     await closeDb();
   });
 
-  const authorizeUrl = (client: typeof ARGO | typeof GRAFANA, extra: Record<string, string> = {}) =>
+  const authorizeUrl = (client: Client, extra: Record<string, string> = {}) =>
     `/api/oidc/authorize?${new URLSearchParams({
       response_type: "code",
       client_id: client.id,
@@ -67,7 +83,7 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
   const location = (res: Response) => new URL(res.headers.get("location") ?? "http://none/");
 
   /** Through authorize to a code, for a browser that will be let straight in. */
-  async function codeFor(who: Browser, client: typeof ARGO | typeof GRAFANA, extra = {}) {
+  async function codeFor(who: Browser, client: Client, extra = {}) {
     const res = await who.get(authorizeUrl(client, extra));
     expect(res.status).toBe(302);
     const to = location(res);
@@ -80,11 +96,7 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
   }
 
   /** The app's server asking for tokens: no cookie, no Origin. */
-  function token(
-    client: typeof ARGO | typeof GRAFANA,
-    fields: Record<string, string>,
-    basic = false,
-  ) {
+  function token(client: Client, fields: Record<string, string>, basic = false) {
     const body = new URLSearchParams({ grant_type: "authorization_code", ...fields });
     const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded" };
     if (basic) {
@@ -97,6 +109,25 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     }
     return app.request("/api/oidc/token", { method: "POST", headers, body });
   }
+
+  /** Signed in to an app: its tokens, as the app's server receives them. */
+  async function signInTo(who: Browser, client: Client): Promise<Tokens> {
+    const code = await codeFor(who, client);
+    const res = await token(client, { code, redirect_uri: client.redirectUris[0] ?? "" });
+    expect(res.status).toBe(200);
+    return (await res.json()) as Tokens;
+  }
+
+  const userinfo = (accessToken: string) =>
+    app.request("/api/oidc/userinfo", { headers: { authorization: `Bearer ${accessToken}` } });
+
+  const refresh = (client: Client, refreshToken: string) =>
+    token(client, { grant_type: "refresh_token", refresh_token: refreshToken });
+
+  const endSession = (who: Browser | null, params: Record<string, string>) => {
+    const path = `/api/oidc/end-session?${new URLSearchParams(params)}`;
+    return who ? who.get(path) : app.request(path);
+  };
 
   async function keys() {
     const res = await app.request("/api/oidc/jwks");
@@ -112,8 +143,10 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
       authorization_endpoint: `${ISSUER}/authorize`,
       token_endpoint: `${ISSUER}/token`,
       userinfo_endpoint: `${ISSUER}/userinfo`,
+      end_session_endpoint: `${ISSUER}/end-session`,
       jwks_uri: `${ISSUER}/jwks`,
       response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
       id_token_signing_alg_values_supported: ["RS256"],
     });
     const jwks = (await (await app.request("/api/oidc/jwks")).json()) as {
@@ -198,7 +231,8 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     const res = await token(GRAFANA, { code, redirect_uri: GRAFANA.redirectUris[0] ?? "" });
     expect(res.status).toBe(200);
     const body = (await res.json()) as Record<string, string | number>;
-    expect(body).toMatchObject({ token_type: "Bearer", expires_in: 3600 });
+    expect(body).toMatchObject({ token_type: "Bearer", expires_in: 60 });
+    expect(typeof body.refresh_token).toBe("string");
 
     const [me] = await db.select().from(users).where(eq(users.email, ADMIN.email));
     const { payload, protectedHeader } = await jwtVerify(String(body.id_token), await keys(), {
@@ -215,12 +249,19 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
       nonce: "n-1",
     });
     expect(payload.exp).toBe((payload.iat ?? 0) + 60 * 60);
+    expect(typeof payload.jti).toBe("string");
+    const [signIn] = await db.select().from(oidcSignIns);
+    expect(payload.sid).toBe(signIn?.id);
+    expect(signIn?.refreshTokenHash).not.toBe(body.refresh_token);
 
-    const info = await app.request("/api/oidc/userinfo", {
-      headers: { authorization: `Bearer ${body.access_token}` },
-    });
+    const info = await userinfo(String(body.access_token));
     expect(info.status).toBe(200);
-    expect(await info.json()).toMatchObject({ sub: me?.id, groups: ["portal-admin"] });
+    const claims = (await info.json()) as Record<string, unknown>;
+    expect(claims).toMatchObject({ sub: me?.id, groups: ["portal-admin"] });
+    // The access token's end, so that Argo CD keeps this answer for a minute only.
+    const access = await jwtVerify(String(body.access_token), await keys(), { issuer: ISSUER });
+    expect(access.payload.exp).toBe((access.payload.iat ?? 0) + 60);
+    expect(claims.exp).toBe(access.payload.exp);
 
     // An ID token is not an access token.
     const wrong = await app.request("/api/oidc/userinfo", {
@@ -265,8 +306,8 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     await db.update(oidcCodes).set({ expiresAt: new Date(Date.now() - 1000) });
     expect((await token(GRAFANA, { code: late, redirect_uri: redirect })).status).toBe(400);
 
-    const refresh = await token(GRAFANA, { code: "x" });
-    expect(refresh.status).toBe(400);
+    const noCode = await token(GRAFANA, { code: "x" });
+    expect(noCode.status).toBe(400);
   });
 
   it("★ PKCE S256: the verifier must match; plain isn't accepted", async () => {
@@ -355,5 +396,153 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
       headers: { authorization: `Bearer ${tokens.access_token}` },
     });
     expect(info.status).toBe(401);
+  });
+
+  it("★ signing out of the portal ends both apps' sign-ins: userinfo refuses, refresh refuses", async () => {
+    const argo = await signInTo(admin, ARGO);
+    const grafana = await signInTo(admin, GRAFANA);
+    expect((await userinfo(argo.access_token)).status).toBe(200);
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(200);
+
+    expect((await admin.post("/api/sign-out")).status).toBe(200);
+    expect(await db.select().from(oidcSignIns)).toHaveLength(0);
+
+    const info = await userinfo(argo.access_token);
+    expect(info.status).toBe(401);
+    expect(info.headers.get("www-authenticate")).toContain("invalid_token");
+    const renewed = await refresh(GRAFANA, grafana.refresh_token ?? "");
+    expect(renewed.status).toBe(400);
+    expect(((await renewed.json()) as { error: string }).error).toBe("invalid_grant");
+  });
+
+  it("★ a session that has run out, or a person no longer let in, ends the sign-ins too", async () => {
+    const grafana = await signInTo(admin, GRAFANA);
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() - 1000) });
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(400);
+    expect((await userinfo(grafana.access_token)).status).toBe(401);
+
+    await db.update(sessions).set({ expiresAt: new Date(Date.now() + 60 * 60_000) });
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(200);
+    await db.update(users).set({ status: "paused" }).where(eq(users.email, ADMIN.email));
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(400);
+  });
+
+  it("★ refresh: new tokens for the same sign-in; only for the app that got the token, and only if it gets them", async () => {
+    const grafana = await signInTo(admin, GRAFANA);
+    const first = await jwtVerify(grafana.id_token, await keys(), { issuer: ISSUER });
+
+    const res = await refresh(GRAFANA, grafana.refresh_token ?? "");
+    expect(res.status).toBe(200);
+    const renewed = (await res.json()) as Tokens;
+    expect(renewed.expires_in).toBe(60);
+    // Not sent again: Grafana keeps the one it has.
+    expect(renewed.refresh_token).toBeUndefined();
+    const { payload } = await jwtVerify(renewed.id_token, await keys(), {
+      issuer: ISSUER,
+      audience: "grafana",
+    });
+    expect(payload.sid).toBe(first.payload.sid);
+    expect(payload.auth_time).toBe(first.payload.auth_time);
+    expect(payload.nonce).toBeUndefined();
+    expect((await userinfo(renewed.access_token)).status).toBe(200);
+    // Still good after use: it ends with the portal session, not on use.
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(200);
+
+    expect((await refresh(GRAFANA, "not-a-refresh-token")).status).toBe(400);
+    const argo = await signInTo(admin, ARGO);
+    expect(argo.refresh_token).toBeUndefined();
+    // Argo CD gets none, and can't use Grafana's.
+    const stolen = await refresh(ARGO, grafana.refresh_token ?? "");
+    expect(stolen.status).toBe(400);
+    expect(((await stolen.json()) as { error: string }).error).toBe("unsupported_grant_type");
+    // An access token names its app: Grafana's sign-in isn't Argo CD's.
+    expect((await userinfo(argo.access_token)).status).toBe(200);
+    const [argoRow] = await db.select().from(oidcSignIns).where(eq(oidcSignIns.clientId, "argocd"));
+    await db
+      .update(oidcSignIns)
+      .set({ clientId: "grafana" })
+      .where(eq(oidcSignIns.id, argoRow?.id ?? ""));
+    expect((await userinfo(argo.access_token)).status).toBe(401);
+  });
+
+  it("★ signing out of an app signs out of the portal, back to the app's registered address", async () => {
+    const grafana = await signInTo(admin, GRAFANA);
+    const argo = await signInTo(admin, ARGO);
+
+    const res = await endSession(admin, {
+      id_token_hint: argo.id_token,
+      post_logout_redirect_uri: "http://argocd.test",
+      state: "bye",
+    });
+    expect(res.status).toBe(302);
+    expect(location(res).href).toBe("http://argocd.test/?state=bye");
+    expect(res.headers.getSetCookie().join("\n")).toMatch(/max-age=0/i);
+    expect((await admin.get("/api/me")).status).toBe(401);
+    expect(await db.select().from(sessions)).toHaveLength(0);
+    // And with it, the other app.
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(400);
+
+    // Already signed out: straight back.
+    const again = await endSession(admin, {
+      id_token_hint: grafana.id_token,
+      post_logout_redirect_uri: "http://grafana.test/login",
+    });
+    expect(location(again).href).toBe("http://grafana.test/login");
+  });
+
+  it("★ end-session never redirects to an unregistered address", async () => {
+    const grafana = await signInTo(admin, GRAFANA);
+    for (const params of <Record<string, string>[]>[
+      { id_token_hint: grafana.id_token, post_logout_redirect_uri: "http://evil.test/" },
+      { id_token_hint: grafana.id_token, post_logout_redirect_uri: "http://argocd.test" },
+      { post_logout_redirect_uri: "http://grafana.test/login" },
+      { client_id: "nobody", post_logout_redirect_uri: "http://grafana.test/login" },
+      { client_id: "argocd", id_token_hint: grafana.id_token },
+    ]) {
+      const res = await endSession(admin, params);
+      expect(res.status).toBe(400);
+      expect(res.headers.get("location")).toBeNull();
+    }
+    expect((await admin.get("/api/me")).status).toBe(200);
+    // With client_id instead of a hint, the address is checked against that app.
+    const noHint = await endSession(null, {
+      client_id: "grafana",
+      post_logout_redirect_uri: "http://grafana.test/login",
+    });
+    expect(location(noHint).href).toBe("http://grafana.test/login");
+  });
+
+  it("★ without proof from this browser's own session, the portal stays signed in", async () => {
+    const grafana = await signInTo(admin, GRAFANA);
+    // The same person in another browser.
+    const other = browser(app);
+    expect((await other.post("/api/public/sign-in", ADMIN)).status).toBe(200);
+    const otherGrafana = await signInTo(other, GRAFANA);
+
+    const { privateKey } = await generateKeyPair("RS256", { extractable: true });
+    const forged = await new SignJWT(decodeJwt(grafana.id_token))
+      .setProtectedHeader({ alg: "RS256", typ: "JWT" })
+      .sign(privateKey);
+    for (const params of <Record<string, string>[]>[
+      {},
+      { client_id: "grafana" },
+      { id_token_hint: forged },
+      { id_token_hint: otherGrafana.id_token },
+      { id_token_hint: grafana.access_token },
+    ]) {
+      const res = await endSession(admin, params);
+      expect(res.status).toBe(302);
+      expect(location(res).href).toBe(`${config.webUrl}/`);
+      expect(res.headers.getSetCookie()).toHaveLength(0);
+    }
+    expect((await admin.get("/api/me")).status).toBe(200);
+    expect((await other.get("/api/me")).status).toBe(200);
+
+    // An ID token that has run out still proves it: Argo CD's lasts two hours, the portal session much longer.
+    vi.useFakeTimers({ now: Date.now() + 3 * 60 * 60_000, toFake: ["Date"] });
+    const late = await endSession(other, { id_token_hint: otherGrafana.id_token });
+    expect(location(late).href).toBe(`${config.webUrl}/`);
+    expect((await other.get("/api/me")).status).toBe(401);
+    expect((await admin.get("/api/me")).status).toBe(200);
   });
 });

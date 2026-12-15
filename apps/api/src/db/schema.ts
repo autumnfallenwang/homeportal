@@ -199,3 +199,29 @@ export const oidcCodes = pgTable("oidc_codes", {
   usedAt: timestamp({ withTimezone: true }),
   createdAt: createdAt(),
 });
+
+/**
+ * One row per sign-in to an OIDC app (ADR 0015), made when its code is turned into tokens. Its id is the tokens'
+ * `sid`. It belongs to the portal session it came from and goes with it, so signing out of the portal ends it:
+ * `userinfo` (Argo CD asks every minute) and the refresh token (Grafana renews every minute) stop working. Only the
+ * SHA-256 of a refresh token is kept.
+ */
+export const oidcSignIns = pgTable(
+  "oidc_sign_ins",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    clientId: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: uuid()
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    scope: text().notNull(),
+    authTime: timestamp({ withTimezone: true }).notNull(),
+    refreshTokenHash: text().unique(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("oidc_sign_ins_session").on(t.sessionId)],
+);

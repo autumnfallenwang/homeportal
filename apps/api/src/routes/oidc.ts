@@ -5,27 +5,34 @@
 //   GET  /jwks
 //   GET  /authorize      signed out → the portal's sign-in; not an admin → access_denied; the password needed
 //                        again → the portal's /confirm; else a one-time code to the app's registered address
-//   POST /token          authorization_code only
-//   GET  /userinfo       (and POST)
+//   POST /token          authorization_code; refresh_token for a client that gets one (Grafana)
+//   GET  /userinfo       (and POST) only while the sign-in is on: its portal session is still there (ADR 0015)
+//   GET  /end-session    signing out of an app signs out of the portal too, when its ID token proves the sign-in
+//                        came from this browser's portal session
 
 import type { Context } from "hono";
 import { Hono } from "hono";
+import { auth } from "../auth.js";
 import { config } from "../config.js";
 import { log } from "../lib/logger.js";
 import { readSession } from "../services/check.js";
 import { stillConfirmed } from "../services/confirm.js";
 import {
-  ACCESS_TOKEN_LIFETIME,
   accessToken,
+  accessTokenSeconds,
   admittedPerson,
   authenticateClient,
   claimsOf,
   discovery,
   idToken,
   issueCode,
+  liveSignIn,
   oidcProvider,
   personFromAccessToken,
+  readIdTokenHint,
   redeemCode,
+  signInOfSession,
+  startSignIn,
 } from "../services/oidc.js";
 
 function withParams(base: string, params: Record<string, string | undefined>): string {
@@ -40,16 +47,20 @@ const tokenError = (c: Context, error: string, description: string, status: 400 
 async function userinfo(c: Context) {
   const p = await oidcProvider();
   if (!p) return c.json({ error: "Not found" }, 404);
-  const auth = c.req.header("authorization") ?? "";
-  const person = auth.startsWith("Bearer ")
-    ? await personFromAccessToken(p, auth.slice(7).trim())
+  const bearer = c.req.header("authorization") ?? "";
+  const found = bearer.startsWith("Bearer ")
+    ? await personFromAccessToken(p, bearer.slice(7).trim())
     : null;
-  if (!person) {
+  if (!found) {
     return c.json({ error: "invalid_token" }, 401, {
       "www-authenticate": 'Bearer error="invalid_token"',
     });
   }
-  return c.json(claimsOf(person));
+  // `exp`, the access token's: Argo CD keeps this answer for userInfoCacheExpiration only when it has an exp later
+  // than that, and otherwise for as long as its ID token lasts, which would hide a sign-out for hours.
+  return c.json({ ...claimsOf(found.person), exp: found.exp }, 200, {
+    "cache-control": "no-store",
+  });
 }
 
 export const oidcRoutes = new Hono()
@@ -152,10 +163,41 @@ export const oidcRoutes = new Hono()
         basic ? { "www-authenticate": 'Basic realm="homeportal"' } : {},
       );
     }
-    if (body.grant_type !== "authorization_code") {
-      return tokenError(c, "unsupported_grant_type", "Only authorization_code is supported.");
-    }
     const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+
+    if (body.grant_type === "refresh_token" && client.refreshTokens) {
+      const refreshToken = str(body.refresh_token);
+      const live = refreshToken ? await liveSignIn(client.id, { refreshToken }) : null;
+      if (!live) {
+        log.info(
+          { event: "oidc.sign_in_over", client: client.id, via: "refresh" },
+          "an app tried to renew a sign-in that has ended",
+        );
+        return tokenError(c, "invalid_grant", "This sign-in has ended.");
+      }
+      // The refresh token stays the same (it is bound to this client's secret and ends with the portal session), so
+      // it isn't sent again: the app keeps the one it has.
+      return c.json(
+        {
+          access_token: await accessToken(p, client, live.signIn),
+          token_type: "Bearer",
+          expires_in: accessTokenSeconds(client),
+          id_token: await idToken(p, client, live.person, live.signIn),
+          scope: live.signIn.scope,
+        },
+        200,
+        { pragma: "no-cache", "cache-control": "no-store" },
+      );
+    }
+    if (body.grant_type !== "authorization_code") {
+      return tokenError(
+        c,
+        "unsupported_grant_type",
+        client.refreshTokens
+          ? "Only authorization_code and refresh_token are supported."
+          : "Only authorization_code is supported.",
+      );
+    }
     const code = str(body.code);
     const grant = code
       ? await redeemCode(code, client, str(body.redirect_uri), str(body.code_verifier))
@@ -163,6 +205,8 @@ export const oidcRoutes = new Hono()
     if (!grant) return tokenError(c, "invalid_grant", "The code isn't valid (any more).");
     const person = await admittedPerson(grant.userId);
     if (!person) return tokenError(c, "invalid_grant", "This person can't sign in to this app.");
+    const started = await startSignIn(client, grant);
+    if (!started) return tokenError(c, "invalid_grant", "Signed out of the portal meanwhile.");
 
     log.info(
       { event: "oidc.tokens_issued", client: client.id, person_id: person.id },
@@ -170,16 +214,60 @@ export const oidcRoutes = new Hono()
     );
     return c.json(
       {
-        access_token: await accessToken(p, client, person, grant.scope),
+        access_token: await accessToken(p, client, started.signIn),
         token_type: "Bearer",
-        expires_in: ACCESS_TOKEN_LIFETIME,
-        id_token: await idToken(p, client, person, grant),
+        expires_in: accessTokenSeconds(client),
+        id_token: await idToken(p, client, person, started.signIn, grant.nonce),
+        ...(started.refreshToken ? { refresh_token: started.refreshToken } : {}),
         scope: grant.scope,
       },
       200,
-      { pragma: "no-cache" },
+      { pragma: "no-cache", "cache-control": "no-store" },
     );
   })
 
   .get("/userinfo", userinfo)
-  .post("/userinfo", userinfo);
+  .post("/userinfo", userinfo)
+
+  // OpenID Connect RP-Initiated Logout 1.0. The portal is signed out only when the ID token names a sign-in from this
+  // browser's own portal session; otherwise nothing is signed out and the portal's front page shows who is signed in.
+  .get("/end-session", async (c) => {
+    const p = await oidcProvider();
+    if (!p) return c.json({ error: "Not found" }, 404);
+    const q = c.req.query();
+    const hint = q.id_token_hint ? await readIdTokenHint(p, q.id_token_hint) : null;
+    if (hint && q.client_id && q.client_id !== hint.client.id) {
+      return c.json(
+        { error: "invalid_request", error_description: "Wrong app for this token." },
+        400,
+      );
+    }
+    const client = hint?.client ?? (q.client_id ? p.clients.get(q.client_id) : undefined);
+    const back = q.post_logout_redirect_uri;
+    // As at authorize: never redirect anywhere that isn't registered.
+    if (back !== undefined && !client?.postLogoutRedirectUris.includes(back)) {
+      return c.json(
+        { error: "invalid_request", error_description: "Unknown app or return address." },
+        400,
+      );
+    }
+    const done = back ? withParams(back, { state: q.state }) : `${config.webUrl}/`;
+
+    const session = await readSession(c.req.raw.headers);
+    if (!session) return c.redirect(done);
+    const proven = hint ? await signInOfSession(hint.sid, session.sessionId) : null;
+    if (!proven) {
+      log.info(
+        { event: "oidc.end_session_unproven", client: client?.id },
+        "an app asked to sign out of the portal without proof; left signed in",
+      );
+      return c.redirect(`${config.webUrl}/`);
+    }
+    const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true });
+    for (const cookie of headers.getSetCookie()) c.header("set-cookie", cookie, { append: true });
+    log.info(
+      { event: "oidc.signed_out", client: proven.clientId, person_id: session.person.id },
+      "signed out of the portal from an app",
+    );
+    return c.redirect(done);
+  });

@@ -43,6 +43,13 @@
       "when": 1797309814022,
       "tag": "0005_oidc_codes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797339211035,
+      "tag": "0006_oidc_sign_ins",
+      "breakpoints": true
     }
   ]
 }
