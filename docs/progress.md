@@ -6,6 +6,21 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **A sidebar like the other home apps** ([ADR 0017](adr/0017-a-sidebar-like-the-other-home-apps.md), M13, three
+  deploys: `751cb3e`, `ab20c87`, `5725d62`). The user asked for the home apps' header and sidebar, with people and
+  apps out in the sidebar. The portal now has homework's and Parent Control's layout, with homenews's title bar and
+  folding groups:
+  - **Layout:** the sidebar with Home, Your apps, Admin tools and Manage; groups fold and show a count; the sidebar
+    folds to icons; both remembered per browser. On phones it's a menu.
+  - **Settings:** Account and Appearance (light, dark or system; three text sizes). The user chose to keep Appearance
+    for the portal only: the portal is the way in, with no say over the other apps.
+  - **Admin pages:** each person and each app is a page, and each app shows who can open it.
+  - **Sign-ins:** filters by person and failed only, kept in the address. The API takes `?person=` and `?failed=1`.
+  - **Checks:** 53 API and 36 web tests; the new API filter fails its test under 6 of 6 mutations. Browser checks
+    against a local production build with a test admin and a test child: 74 checks, covering desktop, phone, dark
+    mode and large text, and that the theme is set before React loads. Live: each step rolled out, its pages served,
+    the API refused callers not signed in, and logged no errors.
+
 - **Signing out of Argo CD and Grafana at once** ([ADR 0016](adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md),
   `876e4f1`). The user asked for instant rather than within a minute. Neither app takes OIDC front- or back-channel
   logout (nor does their latest code), so the portal calls each app's own sign-out address (`logoutUri`) from the

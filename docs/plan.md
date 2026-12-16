@@ -122,10 +122,10 @@ One milestone each, following [app-migration.md](app-migration.md):
   event), the machines' `hc_` keys checked by homecal itself ✅ (2026-12-15), then the cleanup release. The iOS app is
   out of scope (D8).
 
-### M13: Look like the other home apps 🔄
+### M13: Look like the other home apps ✅
 
 [ADR 0017](adr/0017-a-sidebar-like-the-other-home-apps.md), one deploy per step:
 
 - [x] The layout: the sidebar with groups that fold, the title bar, the phone menu, Settings with Account and Appearance (`751cb3e`, live 2026-12-15)
-- [ ] Admin pages: a page per person and per app, plain rows instead of cards
-- [ ] Finishing touches: Sign-ins filters, clearer empty pages
+- [x] Admin pages: a page per person and per app, plain rows instead of cards (`ab20c87`, live 2026-12-15)
+- [x] Finishing touches: Sign-ins filters, clearer empty pages (`5725d62`, live 2026-12-15)
