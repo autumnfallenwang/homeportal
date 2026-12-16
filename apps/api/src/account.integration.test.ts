@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { closeDb, db } from "./db/index.js";
 import { sessions, signInLog, users, verifications } from "./db/schema.js";
+import { pruneSessions } from "./services/session-life.js";
 import { MAX_WRONG } from "./services/sign-in.js";
 import {
   ADMIN,
@@ -201,24 +202,80 @@ describe.skipIf(!hasTestDb)("account (integration)", () => {
     expect((await signIn(KID_PASSWORD)).status).toBe(200);
   });
 
-  it("renews a session in use from the portal's page only", async () => {
-    const admin = await withAdmin(app);
-    const soon = sql`now() + interval '10 days'`;
-    const left = async () => {
+  describe("how long a session lasts (ADR 0019)", () => {
+    const daysLeft = async () => {
       const [row] = await db.select().from(sessions);
       return Math.round(((row?.expiresAt.getTime() ?? 0) - Date.now()) / 86_400_000);
     };
-    await db.update(sessions).set({ expiresAt: soon });
-    await admin.get("/api/home");
-    await app.request("/internal/check", {
-      method: "POST",
-      headers: { cookie: admin.cookie(), "content-type": "application/json" },
-      body: JSON.stringify({ app: "homework" }),
+    const lastActive = async () =>
+      (await db.select().from(sessions))[0]?.lastActiveAt.getTime() ?? 0;
+    const check = async (cookie: string) =>
+      (await (
+        await app.request("/internal/check", {
+          method: "POST",
+          headers: { cookie, "content-type": "application/json" },
+          body: JSON.stringify({ app: "homework" }),
+        })
+      ).json()) as { status: string };
+
+    it("★ 30 days from signing in, never extended by use, then over", async () => {
+      const admin = await withAdmin(app);
+      expect(await daysLeft()).toBe(30);
+      // As if signed in 20 days ago: the old rule renewed it on the next portal page.
+      await db.update(sessions).set({ expiresAt: sql`now() + interval '10 days'` });
+      const me = await admin.get("/api/me");
+      expect(me.status).toBe(200);
+      expect(me.headers.getSetCookie().join()).not.toMatch(/homeportal\.session_token=/);
+      await check(admin.cookie());
+      expect(await daysLeft()).toBe(10);
+
+      await db.update(sessions).set({ expiresAt: sql`now() - interval '1 minute'` });
+      expect((await admin.get("/api/me")).status).toBe(401);
+      expect((await check(admin.cookie())).status).toBe("signed_out");
     });
-    expect(await left()).toBe(10);
-    const me = await admin.get("/api/me");
-    expect(me.headers.getSetCookie().join()).toMatch(/homeportal\.session_token=/);
-    expect(await left()).toBe(30);
+
+    it("★ ends after 7 days unused, for the portal and every app, and the row goes", async () => {
+      const admin = await withAdmin(app);
+      await db.update(sessions).set({ lastActiveAt: sql`now() - interval '7 days 1 hour'` });
+      expect((await check(admin.cookie())).status).toBe("signed_out");
+      expect(await db.select().from(sessions)).toEqual([]);
+      expect((await admin.get("/api/me")).status).toBe(401);
+    });
+
+    it("any app's use counts, written at most once an hour", async () => {
+      const admin = await withAdmin(app);
+      await db.update(sessions).set({ lastActiveAt: sql`now() - interval '6 days'` });
+      expect((await check(admin.cookie())).status).not.toBe("signed_out");
+      expect(Date.now() - (await lastActive())).toBeLessThan(60_000);
+
+      const halfHourAgo = new Date(Date.now() - 30 * 60_000);
+      await db.update(sessions).set({ lastActiveAt: halfHourAgo });
+      expect((await admin.get("/api/me")).status).toBe(200);
+      expect(await lastActive()).toBe(halfHourAgo.getTime());
+    });
+
+    it("the daily pass removes only sessions that can't be used", async () => {
+      await withAdmin(app);
+      for (let i = 0; i < 2; i++)
+        await browser(app).post("/api/public/sign-in", {
+          email: ADMIN.email,
+          password: ADMIN.password,
+        });
+      const ids = (await db.select({ id: sessions.id }).from(sessions)).map((r) => r.id);
+      expect(ids).toHaveLength(3);
+      await db
+        .update(sessions)
+        .set({ expiresAt: sql`now() - interval '1 second'` })
+        .where(eq(sessions.id, ids[0] ?? ""));
+      await db
+        .update(sessions)
+        .set({ lastActiveAt: sql`now() - interval '8 days'` })
+        .where(eq(sessions.id, ids[1] ?? ""));
+      expect(await pruneSessions()).toBe(2);
+      expect((await db.select({ id: sessions.id }).from(sessions)).map((r) => r.id)).toEqual([
+        ids[2],
+      ]);
+    });
   });
 
   it("sends people back only to registered apps", async () => {

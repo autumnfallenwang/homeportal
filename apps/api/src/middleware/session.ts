@@ -26,8 +26,7 @@ export const ownOriginOnly: MiddlewareHandler = async (c, next) => {
 
 export const signedIn: MiddlewareHandler<Env> = async (c, next) => {
   if (c.req.path.startsWith("/api/public/")) return next();
-  // Only /api/me renews the session: the web app calls it once per page load.
-  const session = await readSession(c.req.raw.headers, c.req.path === "/api/me");
+  const session = await readSession(c.req.raw.headers);
   if (!session) return c.json({ error: "Sign in first." }, 401);
   const { id, name, email, isAdmin } = session.person;
   c.set("me", { id, name, email, isAdmin });

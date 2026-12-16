@@ -52,6 +52,8 @@ export const sessions = pgTable(
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     ipAddress: text(),
     userAgent: text(),
+    /** The last time the portal or a home app saw it in use, to the hour (ADR 0019). Not Better Auth's. */
+    lastActiveAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

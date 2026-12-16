@@ -4,6 +4,7 @@ import { config } from "./config.js";
 import { closeDb, db } from "./db/index.js";
 import { migrateOnBoot } from "./db/migrate.js";
 import { log } from "./lib/logger.js";
+import { pruneSessions } from "./services/session-life.js";
 import { pruneSignInLog } from "./services/sign-in.js";
 
 // ★ A crash is one JSON line at `fatal`, not a stack printed across dozens of Loki entries. Exit either way: state
@@ -41,6 +42,11 @@ async function prune() {
     log.info({ event: "sign_in_log.pruned", rows: await pruneSignInLog() }, "old sign-ins removed");
   } catch (err) {
     log.error({ event: "sign_in_log.prune_failed", err }, "couldn't remove old sign-ins");
+  }
+  try {
+    log.info({ event: "sessions.pruned", rows: await pruneSessions() }, "ended sessions removed");
+  } catch (err) {
+    log.error({ event: "sessions.prune_failed", err }, "couldn't remove ended sessions");
   }
 }
 void prune();

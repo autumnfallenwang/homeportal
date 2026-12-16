@@ -416,6 +416,23 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     expect(info.status).toBe(401);
   });
 
+  it("★ their use keeps the portal session going; 7 days unused ends both apps (ADR 0019)", async () => {
+    const argo = await signInTo(admin, ARGO);
+    const grafana = await signInTo(admin, GRAFANA);
+    // Argo CD's userinfo and Grafana's refresh are someone using them: that counts as use.
+    await db.update(sessions).set({ lastActiveAt: new Date(Date.now() - 6 * 86_400_000) });
+    expect((await userinfo(argo.access_token)).status).toBe(200);
+    const [row] = await db.select({ at: sessions.lastActiveAt }).from(sessions);
+    expect(Date.now() - (row?.at.getTime() ?? 0)).toBeLessThan(60_000);
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(200);
+
+    await db.update(sessions).set({ lastActiveAt: new Date(Date.now() - 8 * 86_400_000) });
+    expect((await refresh(GRAFANA, grafana.refresh_token ?? "")).status).toBe(400);
+    expect((await userinfo(argo.access_token)).status).toBe(401);
+    expect(await db.select().from(sessions)).toEqual([]);
+    expect(await db.select().from(oidcSignIns)).toEqual([]);
+  });
+
   it("★ signing out of the portal ends both apps' sign-ins: userinfo refuses, refresh refuses", async () => {
     const argo = await signInTo(admin, ARGO);
     const grafana = await signInTo(admin, GRAFANA);

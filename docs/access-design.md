@@ -60,7 +60,7 @@ a portal admin.
 
 | Table | One row per | Key fields |
 |---|---|---|
-| `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; active or paused, portal admin |
+| `users`, `sessions`, `accounts`, `verifications` | Better Auth | name, email, password hash; active or paused, portal admin; when each session was last used ([ADR 0019](adr/0019-sessions-end-after-7-days-unused-or-30-days.md)) |
 | `apps` | registered app | key (`homework`), name, URL, icon, the roles it offers, a hash of its secret |
 | `access` | person and app | role, if the app has roles |
 | `sign_in_log` | password given to the portal | person, email as typed, time, result, browser, and the app if it was asked again for one; kept 180 days |

@@ -31,6 +31,7 @@ import { config } from "../config.js";
 import { db } from "../db/index.js";
 import { oidcCodes, oidcSignIns, sessions, users } from "../db/schema.js";
 import { log } from "../lib/logger.js";
+import { keepAlive } from "./session-life.js";
 
 export const OidcClient = z.object({
   /** `client_id`. */
@@ -304,7 +305,7 @@ export async function startSignIn(
 /** Is this portal session still there and unexpired, and this person's? */
 async function sessionLive(sessionId: string, userId: string): Promise<boolean> {
   const [row] = await db
-    .select({ id: sessions.id })
+    .select({ id: sessions.id, userId: sessions.userId, lastActiveAt: sessions.lastActiveAt })
     .from(sessions)
     .where(
       and(
@@ -313,7 +314,9 @@ async function sessionLive(sessionId: string, userId: string): Promise<boolean> 
         gt(sessions.expiresAt, new Date()),
       ),
     );
-  return Boolean(row);
+  if (!row) return false;
+  // Argo CD and Grafana asking is someone using them: it counts as use, and a session unused for 7 days ends here.
+  return keepAlive(row);
 }
 
 /**

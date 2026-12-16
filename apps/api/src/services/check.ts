@@ -3,9 +3,10 @@
 import { and, asc, eq } from "drizzle-orm";
 import { auth } from "../auth.js";
 import { db } from "../db/index.js";
-import { access, apps, users } from "../db/schema.js";
+import { access, apps, sessions, users } from "../db/schema.js";
 import { stillConfirmed } from "./confirm.js";
 import { sha256 } from "./secrets.js";
+import { keepAlive } from "./session-life.js";
 
 export interface CheckedPerson {
   id: string;
@@ -23,19 +24,28 @@ export type CheckResult =
 
 /**
  * The signed-in, active person behind these headers. The person is read from the database every time, so pausing
- * someone or changing their name takes effect at once. `refresh` renews a session that is in use; only the portal's
- * own pages do that, because only they can hand the browser the new cookie.
+ * someone or changing their name takes effect at once. Every read is a use of the session: one unused for 7 days ends
+ * here (ADR 0019). Sessions are never extended, so there is no cookie to renew.
  */
-export async function readSession(headers: Headers, refresh = false) {
-  const result = await auth.api.getSession({
-    headers,
-    query: { disableRefresh: !refresh },
-    returnHeaders: true,
-  });
+export async function readSession(headers: Headers) {
+  const result = await auth.api.getSession({ headers, returnHeaders: true });
   const session = result.response;
   if (!session) return null;
-  const [person] = await db.select().from(users).where(eq(users.id, session.user.id));
-  if (person?.status !== "active") return null;
+  const [row] = await db
+    .select({ person: users, lastActiveAt: sessions.lastActiveAt })
+    .from(sessions)
+    .innerJoin(users, eq(users.id, sessions.userId))
+    .where(eq(sessions.id, session.session.id));
+  const person = row?.person;
+  if (!row || person?.status !== "active") return null;
+  if (
+    !(await keepAlive({
+      id: session.session.id,
+      userId: person.id,
+      lastActiveAt: row.lastActiveAt,
+    }))
+  )
+    return null;
   return {
     person,
     sessionId: session.session.id,

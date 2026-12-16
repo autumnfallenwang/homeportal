@@ -54,10 +54,9 @@ export const auth = betterAuth({
   // A copy of the database must not hold working password links.
   verification: { storeIdentifier: "hashed" },
   session: {
-    // 30 days, renewed when the portal itself is opened. Apps only read the session: a renewal needs a new cookie,
-    // and their check can't hand one to the browser.
+    // 30 days from signing in, never extended; 7 days unused ends it sooner (services/session-life.ts, ADR 0019).
     expiresIn: 30 * DAY,
-    updateAge: DAY,
+    disableSessionRefresh: true,
   },
   databaseHooks: {
     session: {

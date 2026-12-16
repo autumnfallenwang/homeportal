@@ -18,7 +18,8 @@ and some need their people's names when nobody is signed in ([0003](0003-portal-
 - **A yes is remembered for at most a minute; a no never.** New access works at once, and removed access ends within a
   minute.
 - **Apps only read the session.** It lasts 30 days and is renewed when the portal itself is opened, because only the
-  portal can hand the browser a renewed cookie.
+  portal can hand the browser a renewed cookie. (Changed by [ADR 0019](0019-sessions-end-after-7-days-unused-or-30-days.md):
+  never renewed; it ends 30 days after signing in, or after 7 days unused, and any app's use counts.)
 
 ## Alternatives considered
 

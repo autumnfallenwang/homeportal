@@ -6,6 +6,17 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **A session ends after 7 days unused, and 30 days after signing in at the latest**
+  ([ADR 0019](adr/0019-sessions-end-after-7-days-unused-or-30-days.md), D14). With no app asking for the password
+  again, the user found 30 days, renewed for ever, too long.
+  - **30-day maximum:** sessions are never renewed now (`disableSessionRefresh`).
+  - **7-day idle limit:** `sessions.last_active_at` (migration 8) records use, to the hour. The portal's pages, every
+    app's check, and Argo CD's and Grafana's calls count. An unused session is deleted at its next read, with its app
+    sign-ins, and a daily pass removes the rest.
+  - **Tests:** 5 new; 8 of 8 mutations caught.
+  - **In a browser, locally:** the cookie lasts 30 days; 6 days unused stays signed in and counts as use; use doesn't
+    extend it; 8 days unused sends you to sign in and removes the session.
+
 - **A portal session is enough: no app asks for the password again** ([ADR 0018](adr/0018-a-portal-session-is-enough.md),
   superseding 0013). The user found Parent Control's password page read as a failed sign-in, and asked for every app
   to work alike: a live portal session opens it, otherwise the portal's sign-in, and signing out ends all; access is

@@ -118,3 +118,4 @@ household stay in a local, gitignored `private/` folder.
 | [0016](docs/adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md) | Signing out of Argo CD and Grafana at once, from the browser |
 | [0017](docs/adr/0017-a-sidebar-like-the-other-home-apps.md) | A sidebar like the other home apps |
 | [0018](docs/adr/0018-a-portal-session-is-enough.md) | A portal session is enough: no app asks for the password again |
+| [0019](docs/adr/0019-sessions-end-after-7-days-unused-or-30-days.md) | A session ends after 7 days unused, and 30 days after signing in at the latest |
