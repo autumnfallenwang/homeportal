@@ -114,14 +114,15 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [x] M8: homenews, 2026-12-10: every page and API route but `/health` needs a portal session with News access.
 - [x] M9: homestorm, 2026-12-11: sign-in through the portal, each person's own meetings, and the owner sweep with its
   app secret.
-- [ ] M10: homework, 🔄: everyone through the portal, the history kept on homework's own rows, a parent picks who each
-  child is ✅ (2026-12-14), then the cleanup release
-- [ ] M11: homeparentcontrol (moved before M10), 🔄: the password again (D5) in the portal ✅, parents through the
-  portal with the Macs' keys unchanged ✅ (2026-12-13), then the Macs' keys checked by homeparentcontrol itself, after a
-  day of agreement
-- [ ] M12: homecal, 🔄: members through the portal, the family synced from its list (homecal keeps every member row and
-  event), the machines' `hc_` keys checked by homecal itself ✅ (2026-12-15), then the cleanup release. The iOS app is
-  out of scope (D8).
+- [x] M10: homework: everyone through the portal, the history kept on homework's own rows, a parent picks who each
+  child is ✅ (2026-12-14), then the cleanup release ✅ (2026-12-15, homework `7ea6066`)
+- [ ] M11: homeparentcontrol (moved before M10), 🔄: the password again (D5) in the portal ✅ (removed again by D5's
+  ADR 0018), parents through the portal with the Macs' keys unchanged ✅ (2026-12-13), then the Macs' keys checked by
+  homeparentcontrol itself, after a day of agreement ✅ (2026-12-15, `9d04baa`), then a cleanup deploy once both Macs
+  have synced on it
+- [x] M12: homecal: members through the portal, the family synced from its list (homecal keeps every member row and
+  event), the machines' `hc_` keys checked by homecal itself ✅ (2026-12-15), then the cleanup release ✅ (2026-12-15,
+  homecal `222634d`). The iOS app is out of scope (D8).
 
 ### M13: Look like the other home apps ✅
 

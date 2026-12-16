@@ -6,6 +6,16 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **Cleanups after the moves** (M10, M11, M12). Each app's live database was backed up first.
+  - **homework** (`7ea6066`): both people had linked on their first visits. Migration 0012 dropped Better Auth's
+    tables, `invites` and the old login columns; the email link and `BETTER_AUTH_*` / `COOKIE_DOMAIN` went, and the
+    key left the cluster secret. Live: every item kept, the stored passwords still open after a restart.
+  - **homecal** (`222634d`): migration 0018 dropped `sessions`, `accounts`, `verifications` and the three users
+    columns only Better Auth used; `apikeys` stays for the machines' keys. Live: every event kept, the four members
+    linked, both machine keys in use.
+  - **homeparentcontrol deploy 2** (`9d04baa`): the gate held, with about 2,000 agreements and no disagreement over
+    30 hours. The awake Mac syncs on the app's own key check; its cleanup deploy waits for the second Mac.
+
 - **A session ends after 7 days unused, and 30 days after signing in at the latest**
   ([ADR 0019](adr/0019-sessions-end-after-7-days-unused-or-30-days.md), D14). With no app asking for the password
   again, the user found 30 days, renewed for ever, too long.
