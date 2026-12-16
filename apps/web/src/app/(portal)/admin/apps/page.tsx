@@ -1,9 +1,10 @@
 "use client";
 
-import type { AdminApp } from "@homeportal/shared";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AppDialog } from "@/components/admin/app-dialog";
+import { RegisterAppDialog } from "@/components/admin/app-dialog";
 import { AppIcon } from "@/components/app-icon";
 import { FormError, Loading } from "@/components/form";
 import { useHome } from "@/components/shell/home-data";
@@ -14,17 +15,18 @@ import { useLoad } from "@/components/use-load";
 import { api } from "@/lib/api";
 
 export default function AppsPage() {
-  const { data: apps, error, reload } = useLoad(api.apps);
-  const [editing, setEditing] = useState<AdminApp | "new" | null>(null);
-  // An app's name and icon are in the sidebar too.
+  const router = useRouter();
+  const { data: apps, error } = useLoad(api.apps);
+  const [adding, setAdding] = useState(false);
+  // A new app may be in the sidebar too.
   const { reload: reloadSidebar } = useHome();
 
   return (
     <Page
       title="Apps"
-      description="The apps on the front page. An app that hasn't moved yet ignores the access set here."
+      description="The apps on the front page. Open one to change its tile, see who can open it, or make its secret."
       actions={
-        <Button onClick={() => setEditing("new")}>
+        <Button onClick={() => setAdding(true)}>
           <Plus />
           Register app
         </Button>
@@ -32,42 +34,49 @@ export default function AppsPage() {
     >
       <FormError>{error}</FormError>
       {!apps && !error && <Loading />}
-      {apps && (
-        <ul className="divide-y rounded-xl border bg-card shadow-xs">
+      {apps && apps.length === 0 && (
+        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+          No apps yet. Register the first one.
+        </p>
+      )}
+      {apps && apps.length > 0 && (
+        <ul aria-label="Apps" className="-mx-4 divide-y border-y md:mx-0">
           {apps.map((app) => (
-            <li key={app.key} className="flex flex-wrap items-center gap-x-4 gap-y-3 p-4">
-              <AppIcon icon={app.icon} className="size-9 rounded-lg" />
-              <div className="min-w-0 flex-1 basis-56">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="font-medium">{app.name}</span>
-                  {app.kind === "link" && <Badge variant="outline">Admin link</Badge>}
-                </div>
-                <p className="truncate text-sm text-muted-foreground">{app.url}</p>
-                {app.kind === "app" && (
-                  <p className="text-xs text-muted-foreground">
-                    {app.roles.length ? `Roles: ${app.roles.join(", ")}` : "No roles"}
-                  </p>
-                )}
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label={`Edit ${app.name}`}
-                onClick={() => setEditing(app)}
+            <li key={app.key}>
+              <Link
+                href={`/admin/apps/${app.key}`}
+                className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-accent/60 focus-visible:outline-2 focus-visible:outline-brand md:px-3"
               >
-                Edit
-              </Button>
+                <AppIcon icon={app.icon} className="size-9 rounded-lg" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-medium">{app.name}</span>
+                    {app.kind === "link" && <Badge variant="outline">Admin tool</Badge>}
+                  </span>
+                  <span className="block truncate text-sm text-muted-foreground">{app.url}</span>
+                </span>
+                <span className="hidden shrink-0 text-right text-xs text-muted-foreground sm:block">
+                  {app.kind === "link"
+                    ? "Portal admins"
+                    : app.roles.length
+                      ? `Roles: ${app.roles.join(", ")}`
+                      : "No roles"}
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              </Link>
             </li>
           ))}
         </ul>
       )}
-      {editing && (
-        <AppDialog
-          app={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onSaved={() => {
-            void reload();
+      {adding && (
+        <RegisterAppDialog
+          onClose={() => setAdding(false)}
+          onAdded={(app) => {
             void reloadSidebar();
+            router.push(`/admin/apps/${app.key}`);
           }}
         />
       )}

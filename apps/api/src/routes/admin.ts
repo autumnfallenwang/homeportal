@@ -4,6 +4,7 @@ import {
   CreateAppInput,
   CreatePersonInput,
   SetAccessInput,
+  SignInFilter,
   UpdateAppInput,
   UpdatePersonInput,
 } from "@homeportal/shared";
@@ -93,4 +94,9 @@ export const adminRoutes = new Hono<Env>()
     return c.json({ secret }, 201);
   })
 
-  .get("/sign-ins", async (c) => c.json(await listSignIns()));
+  .get("/sign-ins", async (c) => {
+    const filter = SignInFilter.safeParse(c.req.query());
+    if (!filter.success) return c.json({ error: "Unknown filter." }, 400);
+    const { person, failed } = filter.data;
+    return c.json(await listSignIns({ personId: person, failedOnly: failed === "1" }));
+  });

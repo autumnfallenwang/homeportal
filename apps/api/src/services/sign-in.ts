@@ -1,7 +1,7 @@
 // Signing in, with a limit on password guessing and a log of every attempt.
 
 import type { SignInEntry, SignInResult } from "@homeportal/shared";
-import { and, count, desc, eq, gt, lt, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt, ne, sql } from "drizzle-orm";
 import { auth, PAUSED } from "../auth.js";
 import { db } from "../db/index.js";
 import { apps, signInLog, users } from "../db/schema.js";
@@ -163,10 +163,14 @@ export function changePassword(
   );
 }
 
-export async function listSignIns(limit = 200): Promise<SignInEntry[]> {
+export async function listSignIns(
+  filter: { personId?: string; failedOnly?: boolean } = {},
+  limit = 200,
+): Promise<SignInEntry[]> {
   const rows = await db
     .select({
       id: signInLog.id,
+      personId: signInLog.userId,
       personName: users.name,
       email: signInLog.email,
       result: signInLog.result,
@@ -177,6 +181,12 @@ export async function listSignIns(limit = 200): Promise<SignInEntry[]> {
     .from(signInLog)
     .leftJoin(users, eq(users.id, signInLog.userId))
     .leftJoin(apps, eq(apps.key, signInLog.appKey))
+    .where(
+      and(
+        filter.personId ? eq(signInLog.userId, filter.personId) : undefined,
+        filter.failedOnly ? ne(signInLog.result, "ok") : undefined,
+      ),
+    )
     .orderBy(desc(signInLog.at))
     .limit(limit);
   return rows.map((r) => ({ ...r, at: r.at.toISOString() }));

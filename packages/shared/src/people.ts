@@ -64,9 +64,17 @@ export interface PasswordLink {
 export const SIGN_IN_RESULTS = ["ok", "wrong", "paused", "limited"] as const;
 export type SignInResult = (typeof SIGN_IN_RESULTS)[number];
 
+/** Admin → Sign-ins: one person's, and only the ones that failed. */
+export const SignInFilter = z.object({
+  person: z.uuid().optional(),
+  failed: z.literal("1").optional(),
+});
+export type SignInFilter = z.infer<typeof SignInFilter>;
+
 export interface SignInEntry {
   id: string;
   /** Null when the email belongs to nobody. */
+  personId: string | null;
   personName: string | null;
   email: string;
   result: SignInResult;

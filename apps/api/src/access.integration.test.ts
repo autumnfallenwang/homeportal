@@ -7,7 +7,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "./app.js";
 import { closeDb, db } from "./db/index.js";
 import { access, confirmations, sessions } from "./db/schema.js";
-import { addPerson, type browser, hasTestDb, KID_PASSWORD, resetDb, withAdmin } from "./test/db.js";
+import { addPerson, browser, hasTestDb, KID_PASSWORD, resetDb, withAdmin } from "./test/db.js";
 
 type Browser = ReturnType<typeof browser>;
 
@@ -266,6 +266,50 @@ describe.skipIf(!hasTestDb)("access (integration)", () => {
       ["Sam", "ok"],
       ["Alex", "ok"],
     ]);
+  });
+
+  it("filters the sign-in log by person and by failure", async () => {
+    const sam = await addPerson(app, admin, SAM);
+    const someone = browser(app);
+    await someone.post("/api/public/sign-in", { email: SAM.email, password: "not it at all" });
+    await someone.post("/api/public/sign-in", {
+      email: "nobody@example.com",
+      password: "guessing",
+    });
+    // Paused: the right password, refused.
+    await admin.patch(`/api/admin/people/${sam.id}`, { status: "paused" });
+    await someone.post("/api/public/sign-in", { email: SAM.email, password: KID_PASSWORD });
+    type Entry = { personId: string | null; personName: string | null; result: string };
+    const list = async (query: string) =>
+      (await (await admin.get(`/api/admin/sign-ins${query}`)).json()) as Entry[];
+
+    const all = await list("");
+    expect(all.map((e) => [e.personName, e.result])).toEqual([
+      ["Sam", "paused"],
+      [null, "wrong"],
+      ["Sam", "wrong"],
+      ["Sam", "ok"],
+      ["Alex", "ok"],
+    ]);
+    expect(all[0]?.personId).toBe(sam.id);
+    expect(all[1]?.personId).toBe(null);
+
+    expect((await list(`?person=${sam.id}`)).map((e) => e.result)).toEqual([
+      "paused",
+      "wrong",
+      "ok",
+    ]);
+    expect((await list("?failed=1")).map((e) => [e.personName, e.result])).toEqual([
+      ["Sam", "paused"],
+      [null, "wrong"],
+      ["Sam", "wrong"],
+    ]);
+    expect((await list(`?person=${sam.id}&failed=1`)).map((e) => e.result)).toEqual([
+      "paused",
+      "wrong",
+    ]);
+    for (const bad of ["?person=1;drop", "?failed=yes", "?person="])
+      expect((await admin.get(`/api/admin/sign-ins${bad}`)).status).toBe(400);
   });
 
   describe("asking for the password again (ADR 0013)", () => {

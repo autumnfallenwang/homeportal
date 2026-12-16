@@ -3,7 +3,6 @@
 import type { AccessEntry, AdminApp, PasswordLink, Person } from "@homeportal/shared";
 import { type SyntheticEvent, useId, useState } from "react";
 import { CopyBox, Field, FormError, SubmitButton } from "@/components/form";
-import { useMe } from "@/components/session";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -16,67 +15,47 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { api, messageOf } from "@/lib/api";
+import { changesOf, type PersonValues } from "@/lib/edits";
 import { formatDateTime } from "@/lib/format";
 import { AccessEditor } from "./access-editor";
 
-const sameAccess = (a: AccessEntry[], b: AccessEntry[]) =>
-  a.length === b.length && a.every((x) => b.some((y) => y.app === x.app && y.role === x.role));
+/** Saves what changed. True when the details changed, which for yourself are on every page. */
+export async function savePerson(current: Person, values: PersonValues): Promise<boolean> {
+  const { details, access } = changesOf(current, values);
+  if (Object.keys(details).length > 0) await api.updatePerson(current.id, details);
+  if (access) await api.setAccess(current.id, access);
+  return Object.keys(details).length > 0;
+}
 
-/** Add a person (`person` null), or change one. Adding ends with their password link. */
-export function PersonDialog({
-  person,
+/** Add a person. It ends with their password link. */
+export function AddPersonDialog({
   apps,
   onClose,
-  onSaved,
+  onAdded,
 }: {
-  person: Person | null;
   apps: AdminApp[];
   onClose: () => void;
-  onSaved: () => void;
+  onAdded: () => void;
 }) {
-  const me = useMe();
-  const [name, setName] = useState(person?.name ?? "");
-  const [email, setEmail] = useState(person?.email ?? "");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
   // A new person can open nothing until an app is given here (ADR 0005).
-  const [access, setAccess] = useState<AccessEntry[]>(person?.access ?? []);
-  const [active, setActive] = useState(person?.status !== "paused");
-  const [isAdmin, setIsAdmin] = useState(person?.isAdmin ?? false);
+  const [access, setAccess] = useState<AccessEntry[]>([]);
+  const [isAdmin, setIsAdmin] = useState(false);
   const [added, setAdded] = useState<{ name: string; link: PasswordLink } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  async function add() {
-    const created = await api.addPerson({ name, email, access, isAdmin });
-    onSaved();
-    setAdded({ name: created.name, link: await api.createPasswordLink(created.id) });
-  }
-
-  async function change(current: Person) {
-    const patch = {
-      ...(name.trim() !== current.name ? { name } : {}),
-      ...(email.trim().toLowerCase() !== current.email ? { email } : {}),
-      ...(active !== (current.status === "active")
-        ? { status: active ? ("active" as const) : ("paused" as const) }
-        : {}),
-      ...(isAdmin !== current.isAdmin ? { isAdmin } : {}),
-    };
-    if (Object.keys(patch).length > 0) await api.updatePerson(current.id, patch);
-    if (!sameAccess(access, current.access)) await api.setAccess(current.id, access);
-    onSaved();
-    // My own name or admin setting is on every page.
-    if (current.id === me.id && Object.keys(patch).length > 0) return window.location.reload();
-    onClose();
-  }
 
   async function submit(e: SyntheticEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      await (person ? change(person) : add());
+      const created = await api.addPerson({ name, email, access, isAdmin });
+      onAdded();
+      setAdded({ name: created.name, link: await api.createPasswordLink(created.id) });
     } catch (err) {
       setError(messageOf(err));
-      onSaved();
     } finally {
       setBusy(false);
     }
@@ -90,11 +69,9 @@ export function PersonDialog({
         ) : (
           <form onSubmit={submit} className="space-y-5">
             <DialogHeader>
-              <DialogTitle>{person ? person.name : "Add a person"}</DialogTitle>
+              <DialogTitle>Add a person</DialogTitle>
               <DialogDescription>
-                {person
-                  ? "Changes reach the apps within a minute."
-                  : "They choose their own password from a link you give them."}
+                They choose their own password from a link you give them.
               </DialogDescription>
             </DialogHeader>
             <Field
@@ -118,28 +95,18 @@ export function PersonDialog({
               <p className="text-sm font-medium">Apps</p>
               <AccessEditor apps={apps} value={access} onChange={setAccess} />
             </div>
-            <div className="space-y-3">
-              {person && (
-                <Toggle
-                  label="Active"
-                  hint="Off: they're signed out and can't open any app. Nothing is deleted."
-                  checked={active}
-                  onChange={setActive}
-                />
-              )}
-              <Toggle
-                label="Portal admin"
-                hint="Can manage people, access and apps. Opens no app by itself."
-                checked={isAdmin}
-                onChange={setIsAdmin}
-              />
-            </div>
+            <Toggle
+              label="Portal admin"
+              hint="Can manage people, access and apps. Opens no app by itself."
+              checked={isAdmin}
+              onChange={setIsAdmin}
+            />
             <FormError>{error}</FormError>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <SubmitButton busy={busy}>{person ? "Save" : "Add person"}</SubmitButton>
+              <SubmitButton busy={busy}>Add person</SubmitButton>
             </DialogFooter>
           </form>
         )}
@@ -201,5 +168,45 @@ export function PasswordLinkView({
         <Button onClick={onClose}>Done</Button>
       </DialogFooter>
     </div>
+  );
+}
+
+/** Asks first: a new link ends the one this person may still be holding. */
+export function PasswordLinkDialog({ person, onClose }: { person: Person; onClose: () => void }) {
+  const [link, setLink] = useState<PasswordLink | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        {link ? (
+          <PasswordLinkView name={person.name} link={link} onClose={onClose} />
+        ) : (
+          <div className="space-y-5">
+            <DialogHeader>
+              <DialogTitle>Make a password link for {person.name}?</DialogTitle>
+              <DialogDescription>
+                Any earlier link stops working.{" "}
+                {person.hasPassword &&
+                  "The current password works until the new one is set, which then signs them out everywhere else."}
+              </DialogDescription>
+            </DialogHeader>
+            <FormError>{error}</FormError>
+            <DialogFooter>
+              <Button variant="outline" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button
+                onClick={() =>
+                  api.createPasswordLink(person.id).then(setLink, (err) => setError(messageOf(err)))
+                }
+              >
+                Make link
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

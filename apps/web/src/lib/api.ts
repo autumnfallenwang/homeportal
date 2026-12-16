@@ -102,7 +102,14 @@ export const api = {
   removeApp: (key: string) => request<void>("DELETE", `/admin/apps/${key}`),
   createAppSecret: (key: string) => post<{ secret: string }>(`/admin/apps/${key}/secret`),
 
-  signIns: () => get<SignInEntry[]>("/admin/sign-ins"),
+  /** The newest 200, of one person's and only the failed ones if asked. */
+  signIns: (filter: { person?: string; failed?: boolean } = {}) => {
+    const query = new URLSearchParams({
+      ...(filter.person ? { person: filter.person } : {}),
+      ...(filter.failed ? { failed: "1" } : {}),
+    }).toString();
+    return get<SignInEntry[]>(`/admin/sign-ins${query ? `?${query}` : ""}`);
+  },
 };
 
 export const messageOf = (err: unknown) =>
