@@ -45,6 +45,7 @@ homejobboard isn't included: it isn't running.
 | D10 | Parent and Kid in the portal | Removed: a person is a portal admin or not, with access and a role per app. No defaults. | decided: [ADR 0012](adr/0012-no-family-role.md) |
 | D11 | Marking which apps have moved | Removed: the "Uses the portal's sign-in" switch only changed two labels (the front page's "Separate from this sign-in" and Admin → Apps' "Not moved yet"), and every app is moving. Migration 0003 drops the column. | decided 2026-12-11 |
 | D12 | Argo CD and Grafana sign in through the portal | A small OpenID Connect provider in the portal, for portal admins only; Argo CD asks for the password again after 15 minutes; both keep their local admin; HTTPS later (D3). | decided 2026-12-15 (user): [ADR 0014](adr/0014-openid-connect-for-argo-cd-and-grafana.md); signing out reaches both, either way, within a minute: [ADR 0015](adr/0015-signing-out-reaches-argo-cd-and-grafana.md); at once from the browser: [ADR 0016](adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md) |
+| D13 | The portal's look | The home apps' sidebar and title bar; People, Apps and Sign-ins in the sidebar; Settings with Account and Appearance. Appearance is the portal's alone, per browser. | decided 2026-12-15 (user): [ADR 0017](adr/0017-a-sidebar-like-the-other-home-apps.md) |
 
 When a decision is made, record it as an ADR in [adr/](adr/), update this table, and log it in
 [progress.md](progress.md).
@@ -120,3 +121,11 @@ One milestone each, following [app-migration.md](app-migration.md):
 - [ ] M12: homecal, 🔄: members through the portal, the family synced from its list (homecal keeps every member row and
   event), the machines' `hc_` keys checked by homecal itself ✅ (2026-12-15), then the cleanup release. The iOS app is
   out of scope (D8).
+
+### M13: Look like the other home apps 🔄
+
+[ADR 0017](adr/0017-a-sidebar-like-the-other-home-apps.md), one deploy per step:
+
+- [ ] The layout: the sidebar with groups that fold, the title bar, the phone menu, Settings with Account and Appearance
+- [ ] Admin pages: a page per person and per app, plain rows instead of cards
+- [ ] Finishing touches: Sign-ins filters, clearer empty pages

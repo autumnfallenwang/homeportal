@@ -1,10 +1,10 @@
 "use client";
 
 import type { SignInResult } from "@homeportal/shared";
-import { PageHead } from "@/components/admin/page-head";
-import { useLoad } from "@/components/admin/use-load";
 import { FormError, Loading } from "@/components/form";
+import { Page } from "@/components/shell/shell";
 import { Badge } from "@/components/ui/badge";
+import { useLoad } from "@/components/use-load";
 import { api } from "@/lib/api";
 import { deviceName, formatDateTime } from "@/lib/format";
 
@@ -18,11 +18,10 @@ const RESULT: Record<SignInResult, { label: string; bad: boolean }> = {
 export default function SignInsPage() {
   const { data: entries, error } = useLoad(api.signIns);
   return (
-    <div className="space-y-5">
-      <PageHead
-        title="Sign-ins"
-        description="The last 200 times someone gave a password to the portal, to sign in or again for an app. Kept for 180 days."
-      />
+    <Page
+      title="Sign-ins"
+      description="The last 200 times someone gave a password to the portal, to sign in or again for an app. Kept for 180 days."
+    >
       <FormError>{error}</FormError>
       {!entries && !error && <Loading />}
       {entries && (
@@ -66,6 +65,6 @@ export default function SignInsPage() {
           </table>
         </div>
       )}
-    </div>
+    </Page>
   );
 }

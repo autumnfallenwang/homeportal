@@ -3,10 +3,10 @@
 import type { PasswordLink, Person } from "@homeportal/shared";
 import { KeyRound, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { PageHead } from "@/components/admin/page-head";
 import { PasswordLinkView, PersonDialog } from "@/components/admin/person-dialog";
-import { useLoad } from "@/components/admin/use-load";
 import { FormError, Loading } from "@/components/form";
+import { useHome } from "@/components/shell/home-data";
+import { Page } from "@/components/shell/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useLoad } from "@/components/use-load";
 import { api, messageOf } from "@/lib/api";
 import { accessSummary, formatDateTime, initials } from "@/lib/format";
 
@@ -29,19 +30,20 @@ export default function PeoplePage() {
   const { data, error, reload } = useLoad(load);
   const [editing, setEditing] = useState<Person | "new" | null>(null);
   const [linkFor, setLinkFor] = useState<Person | null>(null);
+  // Your own access is in the sidebar too.
+  const { reload: reloadSidebar } = useHome();
 
   return (
-    <div className="space-y-5">
-      <PageHead
-        title="People"
-        description="Who can sign in, and which apps they can open."
-        action={
-          <Button onClick={() => setEditing("new")} disabled={!data}>
-            <UserPlus />
-            Add person
-          </Button>
-        }
-      />
+    <Page
+      title="People"
+      description="Who can sign in, and which apps they can open."
+      actions={
+        <Button onClick={() => setEditing("new")} disabled={!data}>
+          <UserPlus />
+          Add person
+        </Button>
+      }
+    >
       <FormError>{error}</FormError>
       {!data && !error && <Loading />}
       {data && (
@@ -101,11 +103,14 @@ export default function PeoplePage() {
           person={editing === "new" ? null : editing}
           apps={data.apps}
           onClose={() => setEditing(null)}
-          onSaved={() => void reload()}
+          onSaved={() => {
+            void reload();
+            void reloadSidebar();
+          }}
         />
       )}
       {linkFor && <LinkDialog person={linkFor} onClose={() => setLinkFor(null)} />}
-    </div>
+    </Page>
   );
 }
 

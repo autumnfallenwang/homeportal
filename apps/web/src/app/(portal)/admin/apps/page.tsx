@@ -4,30 +4,32 @@ import type { AdminApp } from "@homeportal/shared";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 import { AppDialog } from "@/components/admin/app-dialog";
-import { PageHead } from "@/components/admin/page-head";
-import { useLoad } from "@/components/admin/use-load";
 import { AppIcon } from "@/components/app-icon";
 import { FormError, Loading } from "@/components/form";
+import { useHome } from "@/components/shell/home-data";
+import { Page } from "@/components/shell/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useLoad } from "@/components/use-load";
 import { api } from "@/lib/api";
 
 export default function AppsPage() {
   const { data: apps, error, reload } = useLoad(api.apps);
   const [editing, setEditing] = useState<AdminApp | "new" | null>(null);
+  // An app's name and icon are in the sidebar too.
+  const { reload: reloadSidebar } = useHome();
 
   return (
-    <div className="space-y-5">
-      <PageHead
-        title="Apps"
-        description="The apps on the front page. An app that hasn't moved yet ignores the access set here."
-        action={
-          <Button onClick={() => setEditing("new")}>
-            <Plus />
-            Register app
-          </Button>
-        }
-      />
+    <Page
+      title="Apps"
+      description="The apps on the front page. An app that hasn't moved yet ignores the access set here."
+      actions={
+        <Button onClick={() => setEditing("new")}>
+          <Plus />
+          Register app
+        </Button>
+      }
+    >
       <FormError>{error}</FormError>
       {!apps && !error && <Loading />}
       {apps && (
@@ -63,9 +65,12 @@ export default function AppsPage() {
         <AppDialog
           app={editing === "new" ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={() => void reload()}
+          onSaved={() => {
+            void reload();
+            void reloadSidebar();
+          }}
         />
       )}
-    </div>
+    </Page>
   );
 }

@@ -112,3 +112,8 @@ household stay in a local, gitignored `private/` folder.
 | [0010](docs/adr/0010-two-calls-inside-the-cluster.md) | Apps make two calls to the portal, inside the cluster |
 | [0011](docs/adr/0011-homenews-moves-first.md) | homenews moves first, then from easy to hard |
 | [0012](docs/adr/0012-no-family-role.md) | No family role: a portal admin setting, and access and a role per app |
+| [0013](docs/adr/0013-password-again-for-an-app.md) | The password again, for an app that asks for it |
+| [0014](docs/adr/0014-openid-connect-for-argo-cd-and-grafana.md) | The portal signs admins in to Argo CD and Grafana with OpenID Connect |
+| [0015](docs/adr/0015-signing-out-reaches-argo-cd-and-grafana.md) | Signing out reaches Argo CD and Grafana |
+| [0016](docs/adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md) | Signing out of Argo CD and Grafana at once, from the browser |
+| [0017](docs/adr/0017-a-sidebar-like-the-other-home-apps.md) | A sidebar like the other home apps |
