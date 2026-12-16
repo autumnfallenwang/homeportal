@@ -16,6 +16,7 @@ Today each app has its own session, but four of them use the same cookie name (`
 - **Not signed in or expired:** the app sends the person to the portal, which sends them back after sign-in.
 - **The cookie has its own name,** so apps that haven't moved yet can't overwrite it.
 - **homeparentcontrol asks for the password again,** because a parent may stay signed in on a shared computer.
+  (Removed by [ADR 0018](0018-a-portal-session-is-enough.md): a portal session is enough for every app.)
 
 The flow is in [access-design.md](../access-design.md).
 

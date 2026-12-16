@@ -6,6 +6,19 @@ A dated log of what was done and decided, newest first. The plan and milestone s
 
 ## 2026-12-15
 
+- **A portal session is enough: no app asks for the password again** ([ADR 0018](adr/0018-a-portal-session-is-enough.md),
+  superseding 0013). The user found Parent Control's password page read as a failed sign-in, and asked for every app
+  to work alike: a live portal session opens it, otherwise the portal's sign-in, and signing out ends all; access is
+  the portal admin's to set.
+  - **homeparentcontrol** (`470a25b`, its ADR 0017) dropped `confirmAfterIdleMinutes` and Lock.
+  - **Argo CD** lost `confirmAfterIdleMinutes` in `OIDC_CLIENTS`; the secret was patched without printing it.
+  - **Tests:** the OIDC suite's Argo CD now matches live, with a test that an hour-old, "locked" session still gets a
+    code; it fails if Argo CD's 15 minutes come back. The password-again feature stays covered by a client configured
+    for it, and stays in the portal, unused.
+  - **End to end, locally**, Parent Control against the portal with the password marked as needed again and the
+    check's one-minute memory waited out: the old code sent the browser to the password page, the new one opened
+    the app.
+
 - **A sidebar like the other home apps** ([ADR 0017](adr/0017-a-sidebar-like-the-other-home-apps.md), M13, three
   deploys: `751cb3e`, `ab20c87`, `5725d62`). The user asked for the home apps' header and sidebar, with people and
   apps out in the sidebar. The portal now has homework's and Parent Control's layout, with homenews's title bar and

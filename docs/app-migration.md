@@ -83,7 +83,8 @@ Moving from 2026-12-14 (homework `8bf0c29`, then a cleanup release). See homewor
 
 Moving in two deploys from 2026-12-13 (homeparentcontrol `2846d85`, then a second). See its ADR 0016.
 
-- **The password again** ([ADR 0013](adr/0013-password-again-for-an-app.md)): the portal's part was built first. The
+- **The password again** ([ADR 0013](adr/0013-password-again-for-an-app.md); removed 2026-12-15 by
+  [ADR 0018](adr/0018-a-portal-session-is-enough.md)): the portal's part was built first. The
   app passes `confirmAfterIdleMinutes: 15`; its web sends `confirm_needed` to the portal's `/confirm`, and its menu has
   Lock. Signing in counts, so nobody is asked twice on the way in.
 - **Who is a parent is the portal's answer.** The first parent on a fresh database creates the household; anyone else

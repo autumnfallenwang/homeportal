@@ -38,8 +38,8 @@ app.get("/hello", (c) => c.json({ hello: c.get("person").name }));
 
 What it answers when someone can't come in is in [access-design.md](docs/access-design.md#what-apps-call).
 
-An app that should ask for the password again when it hasn't been used for a while (homeparentcontrol) passes
-`confirmAfterIdleMinutes: 15`, and calls `client.lock(cookie)` from its Lock button ([ADR 0013](docs/adr/0013-password-again-for-an-app.md)).
+A portal session is enough: no app asks for the password again ([ADR 0018](docs/adr/0018-a-portal-session-is-enough.md)).
+The client's `confirmAfterIdleMinutes` and `lock()` remain from [ADR 0013](docs/adr/0013-password-again-for-an-app.md), unused.
 
 A Next.js web app can call `createPortalClient({ app }).check(cookieHeader)` in its middleware, to send people to sign
 in before a page renders. For local development, run the portal with `deploy/compose.yaml` and register the app at its
@@ -117,3 +117,4 @@ household stay in a local, gitignored `private/` folder.
 | [0015](docs/adr/0015-signing-out-reaches-argo-cd-and-grafana.md) | Signing out reaches Argo CD and Grafana |
 | [0016](docs/adr/0016-signing-out-of-argo-cd-and-grafana-at-once.md) | Signing out of Argo CD and Grafana at once, from the browser |
 | [0017](docs/adr/0017-a-sidebar-like-the-other-home-apps.md) | A sidebar like the other home apps |
+| [0018](docs/adr/0018-a-portal-session-is-enough.md) | A portal session is enough: no app asks for the password again |

@@ -1,6 +1,7 @@
 # 0014 — The portal signs admins in to Argo CD and Grafana with OpenID Connect
 
-- **Status:** accepted; signing out added by [0015](0015-signing-out-reaches-argo-cd-and-grafana.md)
+- **Status:** accepted; signing out added by [0015](0015-signing-out-reaches-argo-cd-and-grafana.md); Argo CD no
+  longer asks for the password again ([0018](0018-a-portal-session-is-enough.md))
 - **Date:** 2026-12-15
 - **Deciders:** the user
 

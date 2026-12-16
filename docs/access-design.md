@@ -83,7 +83,8 @@ install the shared package ([ADR 0007](adr/0007-one-shared-portal-check.md)).
 | **Family list** | the app's own secret, since background jobs have no signed-in person | the people with access to that app |
 | **Lock** | the person's portal cookie, and the app's key | nothing: the app's next check asks for the password again |
 
-An app that asks for the password again ([ADR 0013](adr/0013-password-again-for-an-app.md)) sends, with each check, how
+No app asks for the password again now ([ADR 0018](adr/0018-a-portal-session-is-enough.md)); Lock and `confirm_needed`
+remain, unused. An app that asked for it ([ADR 0013](adr/0013-password-again-for-an-app.md)) sent, with each check, how
 many minutes it may go unused. The portal answers "password needed" when the password wasn't given, or the app used,
 within that time. Signing in counts as giving it.
 

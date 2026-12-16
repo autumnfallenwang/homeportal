@@ -1,6 +1,6 @@
 # 0013: The password again, for an app that asks for it
 
-- **Status:** accepted
+- **Status:** superseded by [0018](0018-a-portal-session-is-enough.md): no app asks for the password again
 - **Date:** 2026-12-13
 
 ## Context

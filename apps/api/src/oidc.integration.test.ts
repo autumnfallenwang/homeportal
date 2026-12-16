@@ -1,4 +1,4 @@
-// The portal's OpenID Connect provider (ADRs 0014, 0015) against Postgres: what Argo CD and Grafana do, step by step.
+// The portal's OpenID Connect provider (ADRs 0014, 0015, 0018) against Postgres: what Argo CD and Grafana do, step by step.
 import { createHash, randomBytes } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import {
@@ -14,7 +14,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { createApp } from "./app.js";
 import { config } from "./config.js";
 import { closeDb, db } from "./db/index.js";
-import { apps, oidcCodes, oidcSignIns, sessions, users } from "./db/schema.js";
+import { apps, confirmations, oidcCodes, oidcSignIns, sessions, users } from "./db/schema.js";
 import { configureOidcForTests } from "./services/oidc.js";
 import { ADMIN, addPerson, browser, hasTestDb, resetDb, withAdmin } from "./test/db.js";
 
@@ -27,7 +27,6 @@ const ARGO = {
   secret: randomBytes(24).toString("base64url"),
   redirectUris: ["http://argocd.test/auth/callback"],
   app: "argocd",
-  confirmAfterIdleMinutes: 15,
   idTokenMinutes: 120,
   postLogoutRedirectUris: ["http://argocd.test"],
   logoutUri: "http://argocd.test/auth/logout",
@@ -347,7 +346,24 @@ describe.skipIf(!hasTestDb)("OpenID Connect provider (integration)", () => {
     expect(location(noOpenid).searchParams.get("error")).toBe("invalid_scope");
   });
 
-  it("★ Argo CD asks for the password again after 15 minutes; Grafana doesn't", async () => {
+  it("★ a portal session is enough for Argo CD and Grafana: no password again (ADR 0018)", async () => {
+    // Signed in an hour ago, and "locked" as the password-again rule would have it: neither app cares.
+    await db.update(sessions).set({ createdAt: new Date(Date.now() - 60 * 60_000) });
+    const [session] = await db.select({ id: sessions.id }).from(sessions);
+    if (!session) throw new Error("no session");
+    await db
+      .insert(confirmations)
+      .values({ sessionId: session.id, appKey: "argocd", lastUsedAt: null });
+
+    await codeFor(admin, ARGO);
+    await codeFor(admin, GRAFANA);
+    expect(
+      location(await admin.get(authorizeUrl(ARGO, { prompt: "none" }))).searchParams.get("code"),
+    ).toBeTruthy();
+  });
+
+  it("a client set to ask for the password again would send people there (none is, ADR 0018)", async () => {
+    configureOidcForTests([{ ...ARGO, confirmAfterIdleMinutes: 15 }, GRAFANA]);
     // Signed in an hour ago, nothing given since.
     await db.update(sessions).set({ createdAt: new Date(Date.now() - 60 * 60_000) });
 
